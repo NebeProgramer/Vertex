@@ -365,11 +365,14 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         double[][] Asigna = precalculo(cInterno, ofertaRestante, demandaRestante);
 
         // ---- 2) iterar MODI hasta que no haya costos de oportunidad negativos ----
+        // La base se arma una sola vez (Vogel + celdas en 0 si está degenerada) y después se
+        // actualiza en cada pivote. Rehacerla desde "envío > 0" en cada vuelta perdía las celdas
+        // básicas en 0: con θ = 0 el pivote no cambiaba nada y la misma celda volvía a entrar
+        // indefinidamente (n_000030).
+        List<int[]> basicas = obtenerCeldasBasicas(Asigna, cInterno, filasF, columnasF);
         int iterMax = 100;
         int iter = 0;
         while (iter++ < iterMax) {
-            List<int[]> basicas = obtenerCeldasBasicas(Asigna, cInterno, filasF, columnasF);
-
             Double[] u = new Double[filasF];
             Double[] v = new Double[columnasF];
             calcularUV(basicas, cInterno, u, v);
@@ -414,12 +417,18 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
                 break;
             }
 
-            // celdas en posiciones pares del ciclo = '+', impares = '-'
+            // celdas en posiciones pares del ciclo = '+', impares = '-'; sale UNA de las '-' con el
+            // menor envío (θ), aunque sea 0: así la base sigue teniendo filas + columnas − 1 celdas
             double theta = Double.MAX_VALUE;
+            int[] sale = null;
             for (int k = 1; k < ciclo.size(); k += 2) {
                 int[] cel = ciclo.get(k);
-                theta = Math.min(theta, Asigna[cel[0]][cel[1]]);
+                if (Asigna[cel[0]][cel[1]] < theta - EPS) {
+                    theta = Asigna[cel[0]][cel[1]];
+                    sale = cel;
+                }
             }
+            theta = Math.max(theta, 0);
 
             int[][] resaltado = new int[filasF][columnasF];
             for (int k = 0; k < ciclo.size(); k++) {
@@ -438,6 +447,10 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
                     Asigna[cel[0]][cel[1]] -= theta;
                 }
             }
+            final int[] celdaSale = sale;
+            basicas.removeIf(cel -> cel[0] == celdaSale[0] && cel[1] == celdaSale[1]);
+            basicas.add(new int[]{entI, entJ});
+            Asigna[celdaSale[0]][celdaSale[1]] = Math.max(Asigna[celdaSale[0]][celdaSale[1]], 0); // sin −0 ni ruido
             pivotesModi++;
         }
 
@@ -681,8 +694,15 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         boolean[] filaActiva = new boolean[filas];
         boolean[] columnaActiva = new boolean[columnas];
 
-        Arrays.fill(filaActiva, true);
-        Arrays.fill(columnaActiva, true);
+        // una fila o columna sin nada que repartir (oferta o demanda 0) no participa: si quedaba
+        // activa, Vogel terminaba eligiéndola sin ninguna ruta disponible (n_000031). La base de
+        // MODI la conecta después con una celda básica en 0 (ver obtenerCeldasBasicas).
+        for (int i = 0; i < filas; i++) {
+            filaActiva[i] = oferta[i] > EPS;
+        }
+        for (int j = 0; j < columnas; j++) {
+            columnaActiva[j] = demanda[j] > EPS;
+        }
 
         while (true) {
             double[] penaFila = calcularPenalizacionesFilas(Zmat, filaActiva, columnaActiva);
@@ -858,6 +878,11 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
 
     public boolean isFactible() {
         return factible;
+    }
+
+    /** true si MODI llegó al óptimo (ningún costo de oportunidad negativo) antes del límite de iteraciones. */
+    public boolean isConvergio() {
+        return convergio;
     }
 
     private void guardarPaso(double[][] Asigna, String info, int[][] resaltado, DatosPaso datos) {
