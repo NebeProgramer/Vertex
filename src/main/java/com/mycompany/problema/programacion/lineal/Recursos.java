@@ -178,22 +178,29 @@ public final class Recursos {
      */
     public static void instalarAyudaEnBarraTitulo(javax.swing.JFrame ventana, String tituloAlgoritmo,
             String contenidoAyudaHtml, String teoriaHtml) {
+        ventana.setJMenuBar(barraAyuda(tituloAlgoritmo, contenidoAyudaHtml, teoriaHtml, ventana));
+    }
+
+    /** Instala el mismo control de ayuda en una ventana de diálogo modal. */
+    public static void instalarAyudaEnBarraTitulo(javax.swing.JDialog ventana, String tituloAlgoritmo,
+            String contenidoAyudaHtml, String teoriaHtml) {
+        ventana.setJMenuBar(barraAyuda(tituloAlgoritmo, contenidoAyudaHtml, teoriaHtml, ventana));
+    }
+
+    private static javax.swing.JMenuBar barraAyuda(String tituloAlgoritmo, String contenidoAyudaHtml,
+            String teoriaHtml, java.awt.Window ventana) {
         javax.swing.JButton boton = new javax.swing.JButton("(?)");
         boton.putClientProperty("JButton.buttonType", "toolBarButton");
         boton.setFocusable(false);
         boton.setToolTipText(contenidoAyudaHtml);
-        // sin esto, el botón hereda el color por defecto de FlatLaf para
-        // toolBarButton, que en la barra de título (blanca) queda
-        // prácticamente invisible (texto claro sobre fondo blanco)
         boton.setForeground(Tema.tinta());
         boton.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
         boton.addActionListener(evt
                 -> new VentanaAyudaAlgoritmo(ventana, tituloAlgoritmo, contenidoAyudaHtml, teoriaHtml).setVisible(true));
-
         javax.swing.JMenuBar barra = new javax.swing.JMenuBar();
         barra.add(javax.swing.Box.createHorizontalGlue());
         barra.add(boton);
-        ventana.setJMenuBar(barra);
+        return barra;
     }
 
     /**

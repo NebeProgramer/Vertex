@@ -49,10 +49,20 @@ public class MetodoNumerico extends javax.swing.JFrame implements MetodoPL {
     /** Nombres a mostrar (xij originales); identidad = "x" + k, como siempre. */
     private com.mycompany.problema.programacion.lineal.parser.MapeoVariables mapeo
             = com.mycompany.problema.programacion.lineal.parser.MapeoVariables.identidad();
+    private PresentacionProblema presentacion = new PresentacionProblema(
+            com.mycompany.problema.programacion.lineal.parser.EtiquetasProblema.vacias(),
+            com.mycompany.problema.programacion.lineal.parser.MapeoVariables.identidad(), new String[0]);
 
     @Override
     public void setNombresVariables(com.mycompany.problema.programacion.lineal.parser.MapeoVariables mapeo) {
         this.mapeo = mapeo;
+    }
+
+    @Override
+    public void setPresentacionProblema(PresentacionProblema presentacion) {
+        this.presentacion = presentacion;
+        this.presentacion.instalarTooltip(txtResultado);
+        this.presentacion.instalarTooltipsEncabezados(TablaSoluciones);
     }
 
     @Override
@@ -239,7 +249,7 @@ public class MetodoNumerico extends javax.swing.JFrame implements MetodoPL {
 
         varNames = new String[n];
         for (int k = 0; k < numVars; k++) {
-            varNames[k] = mapeo.nombreDe(ordered.get(k));
+            varNames[k] = presentacion.nombreVariable(mapeo.nombreDe(ordered.get(k)));
         }
         double[][] Amp = new double[m][n]; // matriz ampliada [decisión | s1 ... sm]
         for (int i = 0; i < m; i++) {
@@ -253,7 +263,7 @@ public class MetodoNumerico extends javax.swing.JFrame implements MetodoPL {
         for (int i = 0; i < m; i++) {
             if (ops[i].equals("<=") || ops[i].equals(">=")) {
                 int col = colLibre++;
-                varNames[col] = "s" + (i + 1);
+                varNames[col] = presentacion.nombreAuxiliar("s", i + 1, i);
                 Amp[i][col] = ops[i].equals("<=") ? 1.0 : -1.0;
             }
         }
@@ -353,6 +363,7 @@ public class MetodoNumerico extends javax.swing.JFrame implements MetodoPL {
             }
         };
         TablaSoluciones.setModel(model);
+        presentacion.instalarTooltips(TablaSoluciones);
 
         if (filaOptima == -1) {
             resultadoTexto = "No se encontró ninguna solución básica factible: el problema no tiene solución.";

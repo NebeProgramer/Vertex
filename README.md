@@ -22,7 +22,7 @@ También puedes buscar el instalador o el `.zip` de cualquier versión anterior 
 
 ## Novedades
 
-La versión actual es **2.2.0**: incluye la **dualidad** estable, Simplex Dual con sus condiciones exactas, costos decimales en asignación y transporte, Simplex Revisado con `<=`, `>=` e `=`, programación entera con variables enteras y binarias, nombres reales de variables y mensajes claros para solución no acotada, infactible, degenerada o con óptimos múltiples.
+La versión actual es **2.3.0**: incluye la **personalización de nombres** de variables y restricciones, etiquetas compactas y con ayuda contextual para las variables auxiliares, y mejoras en la escritura de fórmulas y en la transformación al dual. También conserva las funciones de la 2.2.0: dualidad, Simplex Dual, costos decimales en asignación y transporte y mensajes claros para los casos especiales. Además, el **Simplex Revisado** resuelve ahora `>=`, `=` y lados derechos negativos en **dos fases**.
 
 La **2.0.2** permitió llamar a las variables como quieras: puedes llamar a las variables como quieras (`x10` y `x20`, `x3` y `x15`, `x11`...`x23`, o 10 o más variables) y Simplex, Big M, Simplex Dual, Gráfico y Numérico las resuelven mostrando tus nombres. El selector de algoritmos ahora decide qué métodos ofrecer según la estructura del problema y explica por qué un método no aplica. Ver [Formato de entrada](#formato-de-entrada).
 
@@ -36,11 +36,12 @@ El historial completo de cambios, versión por versión, está en las [Releases]
 - **Problema dual:** un clic en el superíndice de Z (Z<sup>P</sup> ⇄ Z<sup>D</sup>) arma el dual del problema escrito y lo resuelve con cualquier método cuyas condiciones cumpla.
 - **Texto libre con IA local (opcional):** escribe el enunciado en palabras y Vertex arma el modelo por ti.
 - Botón **Limpiar** en el Editor y en Texto libre.
+- **Personalizar** nombres visibles de variables y restricciones en problemas de PL general. Son etiquetas de presentación: no cambian las ecuaciones; al pasar el mouse sobre una variable personalizada se muestra su identificador técnico. Se guardan con el historial y se relacionan al generar el dual. La etiqueta de una restricción sigue su expresión al reordenar o cortar y pegar filas; expresiones idénticas comparten identidad y no se pueden nombrar por separado. Húngaro y Costos Duales/Vogel conservan sus nombres actuales.
 - Validación de la sintaxis de las expresiones y de las restricciones.
-- Visualización de los tableros y pasos intermedios de cada algoritmo en un formato amigable, en el que se ve de dónde sale cada resultado (Cj, Cb, Xb, Sol, θ, Zj y Pj = Cj − Zj; holguras y excesos s1, s2... y artificiales A1, A2...), indicando en cada paso si la solución es factible y si ya es óptima.
+- Visualización de los tableros y pasos intermedios de cada algoritmo en un formato amigable, en el que se ve de dónde sale cada resultado (Cj, Cb, Xb, Sol, θ, Zj y Pj = Cj − Zj). Las columnas auxiliares se identifican como **Sobrante** (`<=`, holgura de disponibilidad), **Exceso** (`>=`, cantidad sobre el mínimo) o **Artificial**; pasa el mouse sobre ellas para consultar el nombre de la restricción asociada.
 - Ayuda teórica por algoritmo: cada ventana de resultados tiene un botón **(?)** que explica cómo funciona el método (fundamento, pasos y un ejemplo resuelto), además de recordar el significado de los colores usados en esa ventana.
 - Ayuda de formulación: el botón **(?)** de la barra de título de la ventana principal explica cómo plantear un problema (variables, función objetivo, restricciones y no negatividad), su modelo matemático y matricial, y cómo escribirlo en Vertex.
-- Análisis de sensibilidad (Simplex, Simplex Revisado y Simplex Dual): precios sombra, holguras, costos reducidos y rangos de los coeficientes y de los lados derechos.
+- Análisis de sensibilidad (Simplex, Simplex Revisado, Big M y Simplex Dual): precios sombra, holguras, costos reducidos y rangos de los coeficientes y de los lados derechos.
 - Modo oscuro, con el interruptor ☀️ | 🌙 de la barra de título de la ventana principal; Vertex recuerda tu elección.
 - Gráfica de las restricciones, región factible y solución óptima cuando el problema tiene dos variables, con todos los puntos de intersección factibles marcados y un cuadro flotante con sus valores al pasar el mouse sobre ellos.
 - Formato visual de subíndices para variables como `x1`, `x2` o `x11`.
@@ -58,7 +59,7 @@ El historial completo de cambios, versión por versión, está en las [Releases]
 | --- | --- |
 | Gráfico | Problemas con exactamente dos variables de decisión. |
 | Simplex | Problemas lineales en forma estándar; es el método general. |
-| Simplex Revisado | Los mismos problemas que el Simplex: el tablero se arma con matrices (B⁻¹A, B⁻¹, B⁻¹R y Cbᵀ·B⁻¹) en vez de pivotearlo. |
+| Simplex Revisado | Cualquier problema de PL general: el tablero se arma con matrices (B⁻¹A, B⁻¹, B⁻¹R y Cbᵀ·B⁻¹) en vez de pivotearlo. Con `<=` y lados derechos ≥ 0 sigue los mismos tableros que el Simplex; con `>=`, `=` o lados derechos negativos usa dos fases (fase I con artificiales, fase II con el objetivo). |
 | Big M | Restricciones `>=` o `=` que requieren variables artificiales. |
 | Simplex Dual | Problemas cuyo tablero inicial ya es óptimo (Zmax: todos los Pj ≤ 0; Zmin: todos ≥ 0) pero no factible (∃ VR < 0: algún lado derecho negativo, o `>=` multiplicadas por −1). Típico: minimizar con costos positivos y restricciones `>=`. |
 | Numérico | Enumeración de soluciones básicas o puntos extremos. |
@@ -73,10 +74,10 @@ A continuación se especifica una tabla con los colores usados y su significado 
 
 | Color | Muestra | Método / Uso Unificado | RGB | HEX |
 | :--- | :---: | :--- | :--- | :--- |
-| **Naranja** | `🟧` | **Pivote o elemento causante**. Celda pivote exacta (Simplex, Simplex Revisado, Big M y Simplex Dual), número causante de operaciones (Húngaro) y celda que entra a la base (Costos Duales). | `255, 176, 120` | `#FFB078` |
-| **Verde Bosque** | `🟩` | **Punto o resultado óptimo**. Punto óptimo (Gráfico) y celda factible y óptima (Numérico). | `40, 150, 70` | `#289646` |
+| **Naranja** | `🟧` | **Pivote o elemento causante**. Celda pivote exacta (Simplex, Simplex Revisado, Big M y Simplex Dual), mínimo no cubierto que se ajusta (Húngaro) y celda que entra a la base (Costos Duales). | `255, 176, 120` | `#FFB078` |
+| **Verde Bosque** | `🟩` | **Resultado o asignación óptima**. Punto óptimo (Gráfico), celda factible y óptima (Numérico) y asignación final (Húngaro). | `40, 150, 70` | `#289646` |
 | **Verde Lima** | `🟢` | **Factible pero no óptimo**. Puntos intermedios (Gráfico) y celdas válidas que no alcanzan el óptimo (Numérico). | `200, 230, 110` | `#C8E66E` |
-| **Verde Claro** | `💚` | **Cambio de estado o celda clave**. Celdas que cambiaron de valor respecto al tablero anterior (Simplex, Simplex Revisado, Big M, Simplex Dual), celdas que suman θ (Costos Duales) y celdas con valor cero (Húngaro). | `200, 255, 200` | `#C8FFC8` |
+| **Verde Claro** | `💚` | **Cambio de estado o celda clave**. Celdas que cambiaron de valor respecto al tablero anterior (Simplex, Simplex Revisado, Big M, Simplex Dual), celdas que suman θ (Costos Duales) y ceros candidatos a asignación (Húngaro). | `200, 255, 200` | `#C8FFC8` |
 | **Amarillo** | `🟨` | **Área de influencia del pivote**. Fila que sale y columna que entra (Simplex, Simplex Revisado, Big M y Simplex Dual) o cubierta por líneas de asignación (Húngaro). | `255, 255, 170` | `#FFFFAA` |
 | **Rojo** | `🟥` | **Restricción o inviabilidad**. Celdas no factibles (Numérico) y celdas que restan θ (Costos Duales). | `255, 190, 190` | `#FFBEBE` |
 | **Azul** | `🟦` | **Región factible**. Polígono de soluciones válidas en el método Gráfico (con opacidad). | `120, 180, 255` | `#78B4FF` |

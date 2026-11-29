@@ -5,12 +5,17 @@ import com.mycompany.problema.programacion.lineal.algoritmos.FormatoNumero;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.Collections;
+import java.util.Map;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -31,9 +36,17 @@ import javax.swing.table.DefaultTableModel;
  */
 public class VentanaSensibilidad extends JDialog {
 
+    private final Map<String, String> tooltipsVariables;
+
     public VentanaSensibilidad(java.awt.Window owner, String metodo, AnalisisSensibilidad s,
             String[] nombresVariables, String[] nombresRestricciones) {
+        this(owner, metodo, s, nombresVariables, nombresRestricciones, Collections.emptyMap());
+    }
+
+    public VentanaSensibilidad(java.awt.Window owner, String metodo, AnalisisSensibilidad s,
+            String[] nombresVariables, String[] nombresRestricciones, Map<String, String> tooltipsVariables) {
         super(owner, "Análisis de sensibilidad — " + metodo, ModalityType.MODELESS);
+        this.tooltipsVariables = tooltipsVariables == null ? Collections.emptyMap() : tooltipsVariables;
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         getContentPane().setLayout(new BorderLayout());
         getContentPane().setBackground(Tema.tarjeta());
@@ -161,9 +174,31 @@ public class VentanaSensibilidad extends JDialog {
         t.getTableHeader().setBackground(Tema.encabezadoTabla());
         t.getTableHeader().setForeground(Tema.tinta());
         t.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 12));
-        DefaultTableCellRenderer centrado = new DefaultTableCellRenderer();
+        DefaultTableCellRenderer centrado = new DefaultTableCellRenderer() {
+            @Override
+            public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
+                    boolean focus, int row, int column) {
+                Component component = super.getTableCellRendererComponent(table, value, selected, focus, row, column);
+                String interno = value == null ? null : VentanaSensibilidad.this.tooltipsVariables.get(value.toString());
+                setToolTipText(interno == null ? null : "Identificador interno: " + interno);
+                return component;
+            }
+        };
         centrado.setHorizontalAlignment(DefaultTableCellRenderer.CENTER);
         t.setDefaultRenderer(Object.class, centrado);
+        t.getTableHeader().addMouseMotionListener(new MouseAdapter() {
+            @Override
+            public void mouseMoved(MouseEvent event) {
+                int columna = t.getTableHeader().columnAtPoint(event.getPoint());
+                if (columna < 0) {
+                    t.getTableHeader().setToolTipText(null);
+                    return;
+                }
+                String nombre = String.valueOf(t.getColumnModel().getColumn(columna).getHeaderValue());
+                String interno = VentanaSensibilidad.this.tooltipsVariables.get(nombre);
+                t.getTableHeader().setToolTipText(interno == null ? null : "Identificador interno: " + interno);
+            }
+        });
         JScrollPane sp = new JScrollPane(t);
         sp.setBorder(BorderFactory.createLineBorder(Tema.borde()));
         sp.getViewport().setBackground(Tema.campo());

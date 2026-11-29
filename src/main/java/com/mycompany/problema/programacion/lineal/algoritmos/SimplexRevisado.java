@@ -54,6 +54,28 @@ public final class SimplexRevisado {
         public double z;
         public boolean optima;
         public boolean noAcotado;
+        /**
+         * 0 = problema sin artificiales (todo &lt;=), resuelto como siempre;
+         * 1 = fase I (minimizar W = ΣAᵢ); 2 = fase II (el objetivo del usuario).
+         * En la fase I, {@link #z} es el Z interno de maximizar −W: W = −z.
+         */
+        public int fase;
+        /**
+         * Solo en el último tablero de la fase I: artificiales que quedaron en
+         * la base valiendo 0 y se cambiaron antes de la fase II, como pares
+         * {columna que sale, columna que entra}. Vacío si no hubo.
+         */
+        public int[][] cambiosAlTerminarFaseI = new int[0][];
+    }
+
+    /** Qué es cada columna de {@link Resultado#aEstandar}. */
+    public enum TipoColumna {
+        DECISION,
+        /** +1 en su restricción (&lt;=). */
+        HOLGURA,
+        /** −1 en su restricción (&gt;=). */
+        EXCESO,
+        ARTIFICIAL
     }
 
     public static final class Resultado {
@@ -65,13 +87,25 @@ public final class SimplexRevisado {
         public final int[] baseFinal;
         public final boolean noAcotado;
         public final boolean infactible;
-        /** [A | I]: m filas, n + m columnas (decisión y holguras). */
+        /** [A | I]: m filas, n + m columnas (decisión y holguras); con fases, [A | s | A] ya con lados derechos ≥ 0. */
         public final double[][] aEstandar;
         /** Costos internos (maximización): c, o −c si el problema es Min; holguras con 0. */
         public final double[] cInterno;
+        /** Tipo de cada columna de aEstandar. */
+        public final TipoColumna[] tipoColumna;
+        /** Restricción (índice base cero) de cada columna auxiliar; −1 en las de decisión. */
+        public final int[] restriccionDeColumna;
+        /** Columna que forma la identidad inicial en cada fila (holgura o artificial): ahí vive B⁻¹. */
+        public final int[] baseInicial;
+        /**
+         * Filas multiplicadas por −1 al leerlas porque su lado derecho era
+         * negativo (una &lt;= pasa a &gt;= y al revés).
+         */
+        public final boolean[] filaInvertida;
 
         Resultado(List<Iteracion> iteraciones, double[] solucion, double z, int[] baseFinal,
-                boolean noAcotado, boolean infactible, double[][] aEstandar, double[] cInterno) {
+                boolean noAcotado, boolean infactible, double[][] aEstandar, double[] cInterno,
+                TipoColumna[] tipoColumna, int[] restriccionDeColumna, int[] baseInicial, boolean[] filaInvertida) {
             this.iteraciones = Collections.unmodifiableList(iteraciones);
             this.solucion = solucion;
             this.z = z;
@@ -80,6 +114,20 @@ public final class SimplexRevisado {
             this.infactible = infactible;
             this.aEstandar = aEstandar;
             this.cInterno = cInterno;
+            this.tipoColumna = tipoColumna;
+            this.restriccionDeColumna = restriccionDeColumna;
+            this.baseInicial = baseInicial;
+            this.filaInvertida = filaInvertida;
+        }
+
+        /** true si se resolvió en dos fases (había &gt;= o =). */
+        public boolean conFases() {
+            for (TipoColumna t : tipoColumna) {
+                if (t == TipoColumna.ARTIFICIAL) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 
@@ -132,12 +180,44 @@ public final class SimplexRevisado {
                 solucion[ultima.base[i]] = ultima.xB[i];
             }
         }
-        return new Resultado(iteraciones, solucion, ultima.z, ultima.base.clone(), noAcotado, false, a, cI);
+        // columnas: n de decisión y una holgura por restricción, en orden; la base inicial son las holguras
+        TipoColumna[] tipos = new TipoColumna[n + m];
+        int[] restriccion = new int[n + m];
+        int[] baseInicial = new int[m];
+        for (int j = 0; j < n; j++) {
+            tipos[j] = TipoColumna.DECISION;
+            restriccion[j] = -1;
+        }
+        for (int i = 0; i < m; i++) {
+            tipos[n + i] = TipoColumna.HOLGURA;
+            restriccion[n + i] = i;
+            baseInicial[i] = n + i;
+        }
+        return new Resultado(iteraciones, solucion, ultima.z, ultima.base.clone(), noAcotado, false, a, cI,
+                tipos, restriccion, baseInicial, new boolean[m]);
     }
 
     /**
-     * Versión revisada para restricciones <=, >= e =. Usa fase I con
-     * variables artificiales y después resuelve el objetivo original.
+     * Simplex Revisado para restricciones &lt;=, &gt;= e =, en dos fases.
+     *
+     * <ol>
+     *   <li>Cada fila con lado derecho negativo se multiplica por −1 (una
+     *       &lt;= pasa a &gt;= y al revés), para que la base inicial sea factible.</li>
+     *   <li>Si así todas quedan &lt;=, no hacen falta artificiales: se resuelve
+     *       exactamente como antes, con las holguras como base y sin fase I.</li>
+     *   <li>Si no, &lt;= suma una holgura s, &gt;= resta un exceso s y suma una
+     *       artificial A, = suma una artificial A (en ese orden de columnas,
+     *       restricción por restricción, como Big M). La base inicial son las
+     *       holguras de las &lt;= y las artificiales.</li>
+     *   <li>Fase I: minimizar W = ΣAᵢ (internamente, maximizar −W). Si al
+     *       terminar alguna artificial sigue con valor &gt; 0, no hay solución
+     *       factible. Las que siguen en la base valiendo 0 se cambian por una
+     *       columna que no sea artificial; si su fila no tiene ninguna, la
+     *       restricción es redundante y la artificial se queda en 0.</li>
+     *   <li>Fase II: el objetivo del usuario desde esa base. Las artificiales
+     *       ya no pueden entrar: si volvieran, darían una solución que no
+     *       cumple las restricciones.</li>
+     * </ol>
      */
     public static Resultado resolver(double[] c, double[][] A, double[] b, String[] operadores,
             boolean esMin) {
@@ -147,117 +227,128 @@ public final class SimplexRevisado {
             throw new IllegalArgumentException("Las restricciones y sus operadores deben tener la misma cantidad.");
         }
 
+        // 1) lados derechos >= 0
         double[][] aa = new double[m][n];
         double[] bb = b.clone();
-        String[] op = operadores.clone();
+        String[] op = new String[m];
+        boolean[] invertida = new boolean[m];
         for (int i = 0; i < m; i++) {
             System.arraycopy(A[i], 0, aa[i], 0, n);
+            op[i] = operadores[i].trim();
+            if (!"<=".equals(op[i]) && !">=".equals(op[i]) && !"=".equals(op[i])) {
+                throw new IllegalArgumentException("Operador no reconocido: " + op[i]);
+            }
             if (bb[i] < -EPS) {
+                invertida[i] = true;
                 bb[i] = -bb[i];
                 for (int j = 0; j < n; j++) {
                     aa[i][j] = -aa[i][j];
                 }
-                if ("<= ".trim().equals(op[i].trim())) {
-                    op[i] = ">=";
-                } else if (">=".equals(op[i].trim())) {
-                    op[i] = "<=";
-                }
+                op[i] = "<=".equals(op[i]) ? ">=" : ">=".equals(op[i]) ? "<=" : "=";
             }
         }
 
-        int colsExtra = 0;
-        for (int i = 0; i < m; i++) {
-            String operador = op[i].trim();
-            if ("<= ".trim().equals(operador)) {
-                colsExtra++;
-            } else if (">=".equals(operador)) {
-                colsExtra += 2;
-            } else if ("=".equals(operador)) {
-                colsExtra++;
-            } else {
-                throw new IllegalArgumentException("Operador no reconocido: " + operador);
-            }
+        // 2) sin artificiales: el Simplex Revisado de siempre
+        boolean hayArtificiales = false;
+        for (String o : op) {
+            hayArtificiales |= !"<=".equals(o);
+        }
+        if (!hayArtificiales) {
+            Resultado r = resolver(c, aa, bb, esMin);
+            return new Resultado(r.iteraciones, r.solucion, r.z, r.baseFinal, r.noAcotado, false, r.aEstandar,
+                    r.cInterno, r.tipoColumna, r.restriccionDeColumna, r.baseInicial, invertida);
         }
 
-        int total = n + colsExtra;
+        // 3) columnas auxiliares, restricción por restricción
+        int total = n;
+        for (String o : op) {
+            total += ">=".equals(o) ? 2 : 1;
+        }
         double[][] a = new double[m][total];
-        int[] artificial = new int[m];
-        java.util.Arrays.fill(artificial, -1);
-        int baseExtra = n;
+        TipoColumna[] tipos = new TipoColumna[total];
+        int[] restriccion = new int[total];
+        for (int j = 0; j < n; j++) {
+            tipos[j] = TipoColumna.DECISION;
+            restriccion[j] = -1;
+        }
         int[] base = new int[m];
+        int libre = n;
         for (int i = 0; i < m; i++) {
             System.arraycopy(aa[i], 0, a[i], 0, n);
-            String operador = op[i].trim();
-            if ("<= ".trim().equals(operador)) {
-                int slack = baseExtra++;
-                a[i][slack] = 1.0;
-                base[i] = slack;
-            } else if (">=".equals(operador)) {
-                int excess = baseExtra++;
-                a[i][excess] = -1.0;
-                int art = baseExtra++;
-                a[i][art] = 1.0;
-                artificial[i] = art;
-                base[i] = art;
+            if ("<=".equals(op[i])) {
+                agregarColumna(a, tipos, restriccion, libre, i, TipoColumna.HOLGURA, 1.0);
+                base[i] = libre++;
             } else {
-                int art = baseExtra++;
-                a[i][art] = 1.0;
-                artificial[i] = art;
-                base[i] = art;
+                if (">=".equals(op[i])) {
+                    agregarColumna(a, tipos, restriccion, libre++, i, TipoColumna.EXCESO, -1.0);
+                }
+                agregarColumna(a, tipos, restriccion, libre, i, TipoColumna.ARTIFICIAL, 1.0);
+                base[i] = libre++;
             }
         }
-
+        int[] baseInicial = base.clone();
         boolean[] puedeEntrar = new boolean[total];
+        double[] faseI = new double[total];
         for (int j = 0; j < total; j++) {
-            puedeEntrar[j] = true;
-        }
-        for (int art : artificial) {
-            if (art >= 0) {
-                puedeEntrar[art] = false;
-            }
+            puedeEntrar[j] = tipos[j] != TipoColumna.ARTIFICIAL;
+            faseI[j] = tipos[j] == TipoColumna.ARTIFICIAL ? -1.0 : 0.0; // maximizar −W
         }
 
+        // 4) fase I
         List<Iteracion> iteraciones = new ArrayList<>();
-        double[] faseI = new double[total];
-        for (int art : artificial) {
-            if (art >= 0) {
-                faseI[art] = -1.0;
-            }
-        }
-        boolean noAcotado = false;
+        Iteracion ultimaFaseI = null;
         for (int k = 0; k < ITERACIONES_MAX; k++) {
             Iteracion it = calcularIteracion(a, bb, faseI, base, false, puedeEntrar);
+            it.fase = 1;
             iteraciones.add(it);
-            if (it.optima) {
-                break;
-            }
-            if (it.noAcotado) {
-                noAcotado = true;
+            ultimaFaseI = it;
+            if (it.optima || it.noAcotado) { // W >= 0: la fase I nunca es no acotada
                 break;
             }
             base = base.clone();
             base[it.filaSale] = it.entra;
         }
-
-        Iteracion faseFinal = iteraciones.get(iteraciones.size() - 1);
-        boolean infactible = false;
         for (int i = 0; i < m; i++) {
-            if (artificial[i] >= 0 && base[i] == artificial[i]
-                    && faseFinal.xB[i] > EPS) {
-                infactible = true;
+            if (tipos[base[i]] == TipoColumna.ARTIFICIAL && ultimaFaseI.xB[i] > EPS) {
+                return new Resultado(iteraciones, new double[n], 0, base.clone(), false, true, a, faseI,
+                        tipos, restriccion, baseInicial, invertida);
             }
         }
-        if (infactible) {
-            return new Resultado(iteraciones, new double[n], 0, base.clone(), false, true, a, faseI);
-        }
 
+        // artificiales que quedaron en la base valiendo 0: se cambian por una columna que no lo sea
+        List<int[]> cambios = new ArrayList<>();
+        base = base.clone();
+        double[][] binv = ultimaFaseI.Binv;
+        for (int i = 0; i < m; i++) {
+            if (tipos[base[i]] != TipoColumna.ARTIFICIAL) {
+                continue;
+            }
+            for (int j = 0; j < total; j++) {
+                if (tipos[j] == TipoColumna.ARTIFICIAL || esBasica(base, j)) {
+                    continue;
+                }
+                if (Math.abs(Matrices.punto(binv[i], Matrices.columna(a, j))) > EPS) {
+                    cambios.add(new int[]{base[i], j});
+                    base[i] = j;
+                    binv = Matrices.inversa(baseComoMatriz(a, base));
+                    break;
+                }
+            }
+        }
+        ultimaFaseI.cambiosAlTerminarFaseI = cambios.toArray(new int[0][]);
+
+        // 5) fase II: el objetivo del usuario, sin artificiales
         double[] cI = new double[total];
         for (int j = 0; j < n; j++) {
             cI[j] = esMin ? -c[j] : c[j];
         }
+        boolean noAcotado = false;
+        Iteracion ultima = null;
         for (int k = 0; k < ITERACIONES_MAX; k++) {
-            Iteracion it = calcularIteracion(a, bb, cI, base, esMin);
+            Iteracion it = calcularIteracion(a, bb, cI, base, esMin, puedeEntrar);
+            it.fase = 2;
             iteraciones.add(it);
+            ultima = it;
             if (it.optima) {
                 break;
             }
@@ -269,14 +360,41 @@ public final class SimplexRevisado {
             base[it.filaSale] = it.entra;
         }
 
-        Iteracion ultima = iteraciones.get(iteraciones.size() - 1);
         double[] solucion = new double[n];
         for (int i = 0; i < m; i++) {
-            if (base[i] < n) {
-                solucion[base[i]] = ultima.xB[i];
+            if (ultima.base[i] < n) {
+                solucion[ultima.base[i]] = ultima.xB[i];
             }
         }
-        return new Resultado(iteraciones, solucion, ultima.z, base.clone(), noAcotado, false, a, cI);
+        return new Resultado(iteraciones, solucion, ultima.z, ultima.base.clone(), noAcotado, false, a, cI,
+                tipos, restriccion, baseInicial, invertida);
+    }
+
+    private static void agregarColumna(double[][] a, TipoColumna[] tipos, int[] restriccion, int col, int fila,
+            TipoColumna tipo, double valor) {
+        a[fila][col] = valor;
+        tipos[col] = tipo;
+        restriccion[col] = fila;
+    }
+
+    private static boolean esBasica(int[] base, int columna) {
+        for (int b : base) {
+            if (b == columna) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static double[][] baseComoMatriz(double[][] a, int[] base) {
+        int m = base.length;
+        double[][] B = new double[m][m];
+        for (int i = 0; i < m; i++) {
+            for (int r = 0; r < m; r++) {
+                B[i][r] = a[i][base[r]];
+            }
+        }
+        return B;
     }
 
     /** Todas las matrices de una iteración a partir de la base actual. */

@@ -4,6 +4,7 @@
  */
 package com.mycompany.problema.programacion.lineal.algoritmos;
 
+import com.mycompany.problema.programacion.lineal.parser.EtiquetasProblema;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -141,7 +142,8 @@ public class Json_History {
         }
     }
 
-    private static JSONObject construirObjeto(String id, String z, String[] R, String tipo, String[] metodos, String modo) {
+    private static JSONObject construirObjeto(String id, String z, String[] R, String tipo, String[] metodos,
+            String modo, EtiquetasProblema etiquetas) {
         JSONObject obj = new JSONObject();
         obj.put("id", id);
         obj.put("z", z);
@@ -151,6 +153,9 @@ public class Json_History {
         }
         obj.put("R", R != null ? Arrays.asList(R) : new ArrayList<>());
         obj.put("Metodos", metodos != null ? Arrays.asList(metodos) : new ArrayList<>());
+        if (etiquetas != null) {
+            obj.put("Etiquetas", etiquetas.aJson());
+        }
         return obj;
     }
 
@@ -225,6 +230,12 @@ public class Json_History {
      * @return el id del elemento guardado/actualizado.
      */
     public String guardarCalculo(String z, String[] R, String tipo, String[] metodos, String modo) {
+        return guardarCalculo(z, R, tipo, metodos, modo, null);
+    }
+
+    /** Guarda además las etiquetas opcionales sin cambiar la identidad del problema. */
+    public String guardarCalculo(String z, String[] R, String tipo, String[] metodos, String modo,
+            EtiquetasProblema etiquetas) {
         JSONArray arr = leerArray();
 
         int indiceExistente = -1;
@@ -242,6 +253,9 @@ public class Json_History {
             if (!mismosMetodos(existente, metodos)) {
                 existente.put("Metodos", metodos != null ? Arrays.asList(metodos) : new ArrayList<>());
             }
+            if (etiquetas != null) {
+                existente.put("Etiquetas", etiquetas.aJson());
+            }
             // sacarlo de su posición actual y ponerlo de primero
             arr.remove(indiceExistente);
             JSONArray nuevo = new JSONArray();
@@ -252,7 +266,7 @@ public class Json_History {
             arr = nuevo;
         } else {
             id = generarIdHex(15);
-            JSONObject nuevoObj = construirObjeto(id, z, R, tipo, metodos, modo);
+            JSONObject nuevoObj = construirObjeto(id, z, R, tipo, metodos, modo, etiquetas);
             JSONArray nuevo = new JSONArray();
             nuevo.put(nuevoObj);
             for (int i = 0; i < arr.length(); i++) {

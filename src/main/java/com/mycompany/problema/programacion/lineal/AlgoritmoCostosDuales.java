@@ -48,15 +48,58 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
     private final List<double[][]> pasosAsigna = new ArrayList<>();
     private final List<String> pasoInfo = new ArrayList<>();
     private final List<int[][]> pasoResaltado = new ArrayList<>(); // 0 normal, 1 cambió, 2 entra, 3 '+', 4 '-'
+    private final List<DatosPaso> datosPasos = new ArrayList<>();
     private int pasoActual = 0;
 
     private double[][] costoReal; // matriz de costos original (con fila/columna ficticia si se agregó)
     private String[] nombresFilas;
     private String[] nombresColumnas;
     private boolean factible = true;
+    private boolean convergio = false;
+    private int pivotesModi;
     private double zOptimo;
     private String resultadoTexto;
     private int[][] auxMatActual;
+    private double[] ofertaObjetivo;
+    private double[] demandaObjetivo;
+
+    private static final class DatosPaso {
+        private final double[] ofertaRestante;
+        private final double[] demandaRestante;
+        private final double[] penalizacionFilas;
+        private final double[] penalizacionColumnas;
+        private final Double[] u;
+        private final Double[] v;
+        private final double[][] costosReducidos;
+        private final boolean[][] basicas;
+
+        private DatosPaso(double[] ofertaRestante, double[] demandaRestante,
+                double[] penalizacionFilas, double[] penalizacionColumnas,
+                Double[] u, Double[] v, double[][] costosReducidos, boolean[][] basicas) {
+            this.ofertaRestante = ofertaRestante == null ? null : ofertaRestante.clone();
+            this.demandaRestante = demandaRestante == null ? null : demandaRestante.clone();
+            this.penalizacionFilas = penalizacionFilas == null ? null : penalizacionFilas.clone();
+            this.penalizacionColumnas = penalizacionColumnas == null ? null : penalizacionColumnas.clone();
+            this.u = u == null ? null : u.clone();
+            this.v = v == null ? null : v.clone();
+            this.costosReducidos = copiar(costosReducidos);
+            this.basicas = copiar(basicas);
+        }
+
+        private static double[][] copiar(double[][] matriz) {
+            if (matriz == null) return null;
+            double[][] copia = new double[matriz.length][];
+            for (int i = 0; i < matriz.length; i++) copia[i] = matriz[i].clone();
+            return copia;
+        }
+
+        private static boolean[][] copiar(boolean[][] matriz) {
+            if (matriz == null) return null;
+            boolean[][] copia = new boolean[matriz.length][];
+            for (int i = 0; i < matriz.length; i++) copia[i] = matriz[i].clone();
+            return copia;
+        }
+    }
 
     
     @Override
@@ -74,7 +117,7 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         Recursos.aplicarIcono(this);
         VentanaPrefs.aplicar(this);
         Recursos.instalarAyudaEnBarraTitulo(this, "Costos Duales (MODI)",
-                "<html><b>Colorimetría — Costos Duales (transporte)</b><br>&#128994; Verde: celda que cambió / suma &theta;<br>&#128992; Naranja: celda que entra a la base<br>&#128992;&#65039; Rojo: celda que resta &theta;</html>",
+                "<html><b>Colorimetría — Costos Duales (transporte)</b><br>&#128994; Verde: asignación que cambia / suma &theta;<br>&#128992; Naranja: ruta elegida por Vogel o que entra a la base en MODI<br>&#128992;&#65039; Rojo: celda que resta &theta;</html>",
                 Dualidad.teoria(VentanaAyudaAlgoritmo.TEORIA_COSTOS_DUALES, VentanaAyudaAlgoritmo.TEORIA_COSTOS_DUALES_DUAL));
         Recursos.envolverEnFondoAzul(this);
         Recursos.modernizarVentana(this);
@@ -251,8 +294,11 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         pasosAsigna.clear();
         pasoInfo.clear();
         pasoResaltado.clear();
+        datosPasos.clear();
         pasoActual = 0;
         factible = true;
+        convergio = false;
+        pivotesModi = 0;
 
         int filas = ZmatOriginal.length;
         int columnas = ZmatOriginal[0].length;
@@ -287,6 +333,8 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         if (agregoFila) {
             oferta[filasF - 1] = totalDemanda - totalOferta;
         }
+        ofertaObjetivo = oferta.clone();
+        demandaObjetivo = demanda.clone();
 
         nombresFilas = new String[filasF];
         for (int i = 0; i < filas; i++) {
@@ -316,8 +364,6 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         double[] demandaRestante = demanda.clone();
         double[][] Asigna = precalculo(cInterno, ofertaRestante, demandaRestante);
 
-        guardarPaso(Asigna, "Solución inicial (Vogel)", null);
-
         // ---- 2) iterar MODI hasta que no haya costos de oportunidad negativos ----
         int iterMax = 100;
         int iter = 0;
@@ -336,12 +382,15 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
 
             int entI = -1, entJ = -1;
             double masNegativo = -EPS;
+            double[][] costosReducidos = new double[filasF][columnasF];
+            for (double[] fila : costosReducidos) Arrays.fill(fila, Double.NaN);
             for (int i = 0; i < filasF; i++) {
                 for (int j = 0; j < columnasF; j++) {
                     if (esBasica[i][j] || u[i] == null || v[j] == null) {
                         continue;
                     }
                     double costoOp = cInterno[i][j] - u[i] - v[j];
+                    costosReducidos[i][j] = costoOp;
                     if (costoOp < masNegativo) {
                         masNegativo = costoOp;
                         entI = i;
@@ -351,6 +400,9 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
             }
 
             if (entI == -1) {
+                guardarPaso(Asigna, "MODI: óptimo (Δ ≥ 0)", null,
+                        new DatosPaso(null, null, null, null, u, v, costosReducidos, esBasica));
+                convergio = true;
                 break; // óptimo: ningún costo de oportunidad negativo
             }
 
@@ -374,7 +426,9 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
                 int[] cel = ciclo.get(k);
                 resaltado[cel[0]][cel[1]] = (k == 0) ? 2 : (k % 2 == 0 ? 3 : 4);
             }
-            guardarPaso(Asigna, "Entra (" + nombresFilas[entI] + "," + nombresColumnas[entJ] + "), costo oportunidad = " + fmt(masNegativo), resaltado);
+            guardarPaso(Asigna, "MODI: entra x" + (entI + 1) + (entJ + 1)
+                    + ", Δ=" + fmt(masNegativo) + ", θ=" + fmt(theta), resaltado,
+                    new DatosPaso(null, null, null, null, u, v, costosReducidos, esBasica));
 
             for (int k = 0; k < ciclo.size(); k++) {
                 int[] cel = ciclo.get(k);
@@ -384,8 +438,7 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
                     Asigna[cel[0]][cel[1]] -= theta;
                 }
             }
-
-            guardarPaso(Asigna, "Reasignación (theta = " + fmt(theta) + ")", null);
+            pivotesModi++;
         }
 
         // ---- 4) resultado ----
@@ -399,6 +452,8 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         StringBuilder sb = new StringBuilder();
         if (!factible) {
             sb.append("No se pudo completar el método (base degenerada sin ciclo válido).");
+        } else if (!convergio) {
+            sb.append("No se pudo completar el método (se excedió el máximo de iteraciones).");
         } else {
             sb.append("Asignación óptima:\n");
             for (int i = 0; i < filasF; i++) {
@@ -411,7 +466,7 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
                 }
             }
             sb.append("Z = ").append(fmt(zOptimo));
-            if (pasosAsigna.size() == 1) {
+            if (pivotesModi == 0) {
                 sb.append("\n(La solución inicial ya es óptima.");
             }
             if (agregoFila || agregoColumna) {
@@ -470,7 +525,7 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
     }
 
     /** Resuelve u_i + v_j = costo_ij sobre el árbol de celdas básicas (BFS). */
-    private void calcularUV(List<int[]> basicas, double[][] cInterno, Double[] u, Double[] v) {
+    void calcularUV(List<int[]> basicas, double[][] cInterno, Double[] u, Double[] v) {
         // lista de adyacencia: fila i <-> columna j por cada celda básica
         int filasF = u.length;
         List<List<int[]>> adyFila = new ArrayList<>();
@@ -486,33 +541,39 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
             adyCol.get(cel[1]).add(cel);
         }
 
-        u[0] = 0.0;
-        java.util.Deque<int[]> pendientes = new java.util.ArrayDeque<>();
-        pendientes.add(new int[]{0, 0}); // {tipo(0=fila,1=col), indice}
         boolean[] visFila = new boolean[filasF];
         boolean[] visCol = new boolean[v.length];
-        visFila[0] = true;
 
-        while (!pendientes.isEmpty()) {
-            int[] actual = pendientes.poll();
-            if (actual[0] == 0) {
-                int i = actual[1];
-                for (int[] cel : adyFila.get(i)) {
-                    int j = cel[1];
-                    if (!visCol[j]) {
-                        v[j] = cInterno[i][j] - u[i];
-                        visCol[j] = true;
-                        pendientes.add(new int[]{1, j});
+        // Una base degenerada puede dejar componentes desconectadas.
+        // Cada componente recibe un potencial inicial u_i = 0 propio.
+        for (int inicio = 0; inicio < filasF; inicio++) {
+            if (visFila[inicio]) continue;
+            u[inicio] = 0.0;
+            visFila[inicio] = true;
+            java.util.Deque<int[]> pendientes = new java.util.ArrayDeque<>();
+            pendientes.add(new int[]{0, inicio});
+
+            while (!pendientes.isEmpty()) {
+                int[] actual = pendientes.poll();
+                if (actual[0] == 0) {
+                    int i = actual[1];
+                    for (int[] cel : adyFila.get(i)) {
+                        int j = cel[1];
+                        if (!visCol[j]) {
+                            v[j] = cInterno[i][j] - u[i];
+                            visCol[j] = true;
+                            pendientes.add(new int[]{1, j});
+                        }
                     }
-                }
-            } else {
-                int j = actual[1];
-                for (int[] cel : adyCol.get(j)) {
-                    int i = cel[0];
-                    if (!visFila[i]) {
-                        u[i] = cInterno[i][j] - v[j];
-                        visFila[i] = true;
-                        pendientes.add(new int[]{0, i});
+                } else {
+                    int j = actual[1];
+                    for (int[] cel : adyCol.get(j)) {
+                        int i = cel[0];
+                        if (!visFila[i]) {
+                            u[i] = cInterno[i][j] - v[j];
+                            visFila[i] = true;
+                            pendientes.add(new int[]{0, i});
+                        }
                     }
                 }
             }
@@ -521,87 +582,69 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
 
     /**
      * Encuentra el ciclo cerrado (stepping-stone) que se forma al agregar la
-     * celda entrante (entI, entJ) al conjunto de celdas básicas, mediante
-     * poda de celdas con grado 1 por fila/columna hasta que solo quede el
-     * ciclo, y luego recorre ese ciclo en orden fila-columna-fila-columna...
+     * celda entrante (entI, entJ) al conjunto de celdas básicas, buscando
+     * el camino básico entre su fila y su columna en el grafo bipartito.
      */
-    private List<int[]> encontrarCiclo(List<int[]> basicas, int entI, int entJ, int filasF, int columnasF) {
-        List<int[]> candidatas = new ArrayList<>(basicas);
-        candidatas.add(new int[]{entI, entJ});
+    List<int[]> encontrarCiclo(List<int[]> basicas, int entI, int entJ, int filasF, int columnasF) {
+        // El grafo bipartito representa filas y columnas. Al agregar la celda
+        // entrante, existe un ciclo exactamente si hay un camino básico entre
+        // su fila y su columna.
+        int nodeCount = filasF + columnasF;
+        int start = entI;
+        int target = filasF + entJ;
+        List<List<Integer>> adyacencia = new ArrayList<>();
+        for (int i = 0; i < nodeCount; i++) adyacencia.add(new ArrayList<>());
 
-        boolean cambiou = true;
-        while (cambiou) {
-            cambiou = false;
-            int[] contFila = new int[filasF];
-            int[] contCol = new int[columnasF];
-            for (int[] cel : candidatas) {
-                contFila[cel[0]]++;
-                contCol[cel[1]]++;
-            }
-            List<int[]> siguientes = new ArrayList<>();
-            for (int[] cel : candidatas) {
-                if (contFila[cel[0]] > 1 && contCol[cel[1]] > 1) {
-                    siguientes.add(cel);
-                } else {
-                    cambiou = true;
+        for (int[] cel : basicas) {
+            int fila = cel[0];
+            int columna = filasF + cel[1];
+            adyacencia.get(fila).add(columna);
+            adyacencia.get(columna).add(fila);
+        }
+
+        int[] anterior = new int[nodeCount];
+        Arrays.fill(anterior, -1);
+        boolean[] visitado = new boolean[nodeCount];
+        java.util.Deque<Integer> cola = new java.util.ArrayDeque<>();
+        cola.add(start);
+        visitado[start] = true;
+
+        while (!cola.isEmpty()) {
+            int nodo = cola.poll();
+            if (nodo == target) break;
+            for (int vecino : adyacencia.get(nodo)) {
+                if (!visitado[vecino]) {
+                    visitado[vecino] = true;
+                    anterior[vecino] = nodo;
+                    cola.add(vecino);
                 }
             }
-            candidatas = siguientes;
+        }
+        if (!visitado[target]) return null;
+
+        List<int[]> camino = new ArrayList<>();
+        int nodo = target;
+        while (nodo != start) {
+            int padre = anterior[nodo];
+            // Convierte una arista fila-columna en su celda.
+            int celI, celJ;
+            if (nodo < filasF) {
+                celI = nodo;
+                celJ = padre - filasF;
+            } else {
+                celI = padre;
+                celJ = nodo - filasF;
+            }
+            if (celJ >= 0) camino.add(new int[]{celI, celJ});
+            nodo = padre;
         }
 
-        if (candidatas.isEmpty()) {
-            return null;
-        }
-
-        // recorrer el ciclo: alternar movimiento por fila / por columna
         List<int[]> ciclo = new ArrayList<>();
-        int actualIdx = indiceCelda(candidatas, entI, entJ);
-        if (actualIdx == -1) {
-            return null;
+        ciclo.add(new int[]{entI, entJ});
+        for (int k = camino.size() - 1; k >= 0; k--) {
+            ciclo.add(camino.get(k));
         }
-        boolean moverPorFila = true;
-        int[] actual = candidatas.get(actualIdx);
-        int[] inicio = actual;
-        int[] anterior = null;
-        ciclo.add(actual);
-
-        for (int paso = 0; paso < candidatas.size(); paso++) {
-            int[] siguiente = null;
-            for (int[] cel : candidatas) {
-                if (cel == actual || cel == anterior) {
-                    continue;
-                }
-                if (moverPorFila && cel[0] == actual[0]) {
-                    siguiente = cel;
-                    break;
-                }
-                if (!moverPorFila && cel[1] == actual[1]) {
-                    siguiente = cel;
-                    break;
-                }
-            }
-            if (siguiente == null) {
-                break; // no se pudo cerrar el ciclo
-            }
-            if (siguiente == inicio) {
-                break; // se cerró el ciclo: no volver a agregar la celda de inicio
-            }
-            ciclo.add(siguiente);
-            anterior = actual;
-            actual = siguiente;
-            moverPorFila = !moverPorFila;
-        }
-
         return ciclo.size() >= 4 && ciclo.size() % 2 == 0 ? ciclo : null;
-    }
-
-    private int indiceCelda(List<int[]> lista, int i, int j) {
-        for (int k = 0; k < lista.size(); k++) {
-            if (lista.get(k)[0] == i && lista.get(k)[1] == j) {
-                return k;
-            }
-        }
-        return -1;
     }
 
     /** Union-Find simple para detectar ciclos al completar la base. */
@@ -631,7 +674,7 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         }
     }
 
-    private double[][] precalculo(double[][] Zmat, double[] oferta, double[] demanda) {
+    double[][] precalculo(double[][] Zmat, double[] oferta, double[] demanda) {
         int filas = Zmat.length;
         int columnas = Zmat[0].length;
         double[][] Asigna = new double[filas][columnas];
@@ -687,17 +730,38 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
                 }
             }
 
+            if (selI < 0 || selJ < 0) {
+                throw new IllegalStateException("Vogel no encontró una ruta activa para la oferta y demanda restantes.");
+            }
+
             double asignar = Math.min(oferta[selI], demanda[selJ]);
             Asigna[selI][selJ] += asignar;
             oferta[selI] -= asignar;
             demanda[selJ] -= asignar;
 
-            if (oferta[selI] <= EPS) {
-                filaActiva[selI] = false;
+            int[][] resaltado = new int[filas][columnas];
+            resaltado[selI][selJ] = 2;
+            String tipoSeleccion = esFila ? "F" + (selI + 1) : "C" + (selJ + 1);
+            String info = "Vogel: " + tipoSeleccion + ", P=" + fmt(maxPena)
+                    + ", x" + (selI + 1) + (selJ + 1) + "=" + fmt(asignar);
+
+            boolean filaAgotada = oferta[selI] <= EPS;
+            boolean columnaAgotada = demanda[selJ] <= EPS;
+            double[] penalizacionesFilasPaso = penaFila.clone();
+            double[] penalizacionesColumnasPaso = penaColumna.clone();
+            for (int i = 0; i < filas; i++) {
+                if (!filaActiva[i]) penalizacionesFilasPaso[i] = Double.NaN;
             }
-            if (demanda[selJ] <= EPS) {
-                columnaActiva[selJ] = false;
+            for (int j = 0; j < columnas; j++) {
+                if (!columnaActiva[j]) penalizacionesColumnasPaso[j] = Double.NaN;
             }
+
+            guardarPaso(Asigna, info, resaltado,
+                    new DatosPaso(oferta, demanda, penalizacionesFilasPaso, penalizacionesColumnasPaso,
+                            null, null, null, null));
+
+            if (filaAgotada) filaActiva[selI] = false;
+            if (columnaAgotada) columnaActiva[selJ] = false;
 
             boolean fin = true;
             for (boolean f : filaActiva) {
@@ -796,7 +860,7 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         return factible;
     }
 
-    private void guardarPaso(double[][] Asigna, String info, int[][] resaltado) {
+    private void guardarPaso(double[][] Asigna, String info, int[][] resaltado, DatosPaso datos) {
         double[][] clone = new double[Asigna.length][];
         for (int i = 0; i < Asigna.length; i++) {
             clone[i] = Asigna[i].clone();
@@ -804,6 +868,7 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         pasosAsigna.add(clone);
         pasoInfo.add(info);
         pasoResaltado.add(resaltado);
+        datosPasos.add(datos);
     }
 
     private void mostrarPaso(int idx) {
@@ -813,23 +878,62 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         double[][] Asigna = pasosAsigna.get(idx);
         int filasF = Asigna.length;
         int columnasF = Asigna[0].length;
+        DatosPaso datosPaso = datosPasos.get(idx);
+        boolean esPasoVogel = datosPaso != null && datosPaso.penalizacionFilas != null;
 
-        String[] columnas = new String[columnasF + 1];
-        columnas[0] = "";
+        int columnasTabla = columnasF + 4;
+        String[] columnas = new String[columnasTabla];
+        columnas[0] = "Origen";
         for (int j = 0; j < columnasF; j++) {
             columnas[j + 1] = nombresColumnas[j];
         }
+        columnas[columnasF + 1] = esPasoVogel ? "Oferta restante" : "Oferta";
+        columnas[columnasF + 2] = esPasoVogel
+                ? "Penalización" : "";
+        columnas[columnasF + 3] = datosPaso != null && datosPaso.u != null
+                ? "uᵢ" : "";
 
-        Object[][] datos = new Object[filasF][columnasF + 1];
+        Object[][] datos = new Object[filasF + 2][columnasTabla];
         for (int i = 0; i < filasF; i++) {
             datos[i][0] = nombresFilas[i];
             for (int j = 0; j < columnasF; j++) {
                 double val = Asigna[i][j];
-                datos[i][j + 1] = (val > EPS ? fmt(val) : "-") + "  (c=" + fmt(costoReal[i][j]) + ")";
+                datos[i][j + 1] = construirCeldaTransporte(i, j, val, datosPaso);
+            }
+            double oferta = esPasoVogel
+                    ? datosPaso.ofertaRestante[i] : ofertaObjetivo[i];
+            datos[i][columnasF + 1] = fmt(oferta);
+            if (datosPaso != null && datosPaso.penalizacionFilas != null
+                    && !Double.isNaN(datosPaso.penalizacionFilas[i])) {
+                datos[i][columnasF + 2] = fmt(datosPaso.penalizacionFilas[i]);
+            }
+            if (datosPaso != null && datosPaso.u != null && datosPaso.u[i] != null) {
+                datos[i][columnasF + 3] = fmt(datosPaso.u[i]);
             }
         }
 
-        int[][] aux = new int[filasF][columnasF + 1];
+        int filaDemanda = filasF;
+        datos[filaDemanda][0] = esPasoVogel ? "Demanda restante" : "Demanda";
+        for (int j = 0; j < columnasF; j++) {
+            double demanda = esPasoVogel
+                    ? datosPaso.demandaRestante[j] : demandaObjetivo[j];
+            String celda = "d=" + fmt(demanda);
+            if (datosPaso != null && datosPaso.v != null && datosPaso.v[j] != null) {
+                celda += "<br>v=" + fmt(datosPaso.v[j]);
+            }
+            datos[filaDemanda][j + 1] = "<html><center>" + celda + "</center></html>";
+        }
+        int filaPenalizacion = filasF + 1;
+        if (datosPaso != null && datosPaso.penalizacionColumnas != null) {
+            datos[filaPenalizacion][0] = "Penalización columna";
+            for (int j = 0; j < columnasF; j++) {
+                if (!Double.isNaN(datosPaso.penalizacionColumnas[j])) {
+                    datos[filaPenalizacion][j + 1] = fmt(datosPaso.penalizacionColumnas[j]);
+                }
+            }
+        }
+
+        int[][] aux = new int[filasF + 2][columnasTabla];
         int[][] resaltadoPaso = pasoResaltado.get(idx);
         if (resaltadoPaso != null) {
             for (int i = 0; i < filasF; i++) {
@@ -856,6 +960,7 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
             }
         };
         TablaTransporte.setModel(model);
+        TablaTransporte.setRowHeight(54);
 
         String info = pasoInfo.get(idx);
         lblPaso.setText("Tabla " + (idx + 1) + " de " + pasosAsigna.size() + (info != null ? "  —  " + info : ""));
@@ -864,6 +969,20 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
 
         txtResultado.setText(construirTextoPaso(idx, Asigna));
         TablaTransporte.repaint();
+    }
+
+    private String construirCeldaTransporte(int i, int j, double envio, DatosPaso datosPaso) {
+        StringBuilder celda = new StringBuilder("<html><center><b>c=")
+                .append(fmt(costoReal[i][j])).append("</b><br>x=")
+                .append(fmt(envio));
+        if (datosPaso != null && datosPaso.basicas != null && datosPaso.basicas[i][j]) {
+            celda.append(" (B)");
+        }
+        if (datosPaso != null && datosPaso.costosReducidos != null
+                && !Double.isNaN(datosPaso.costosReducidos[i][j])) {
+            celda.append("<br>Δ=").append(fmt(datosPaso.costosReducidos[i][j]));
+        }
+        return celda.append("</center></html>").toString();
     }
 
     /**
@@ -880,10 +999,11 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         }
 
         boolean esUltimaTabla = idx == pasosAsigna.size() - 1;
-        boolean esOptimo = esUltimaTabla && factible;
+        boolean esOptimo = esUltimaTabla && factible && convergio;
 
         StringBuilder sb = new StringBuilder();
         sb.append("Tabla ").append(idx + 1).append(" de ").append(pasosAsigna.size()).append(":\n");
+        DatosPaso datosPaso = datosPasos.get(idx);
         for (int i = 0; i < Asigna.length; i++) {
             for (int j = 0; j < Asigna[i].length; j++) {
                 if (Asigna[i][j] > EPS) {
@@ -896,9 +1016,14 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         sb.append("Factible: ").append(factible || !esUltimaTabla ? "Sí" : "No").append("\n");
         if (esUltimaTabla && !factible) {
             sb.append("Óptimo: No — no se pudo completar el método (base degenerada sin ciclo válido)");
+        } else if (esUltimaTabla && !convergio) {
+            sb.append("Óptimo: No — se excedió el máximo de iteraciones");
+        } else if (esOptimo) {
+            sb.append("Óptimo: Sí");
+        } else if (datosPaso == null || datosPaso.costosReducidos == null) {
+            sb.append("Óptimo: Pendiente");
         } else {
-            // MODI: óptimo cuando ningún costo de oportunidad cᵢⱼ − uᵢ − vⱼ es negativo
-            sb.append("Óptimo: ").append(esOptimo ? "Sí" : "No — ∃ costo de oportunidad < 0");
+            sb.append("Óptimo: No");
         }
         return sb.toString();
     }

@@ -3,6 +3,10 @@ package com.mycompany.problema.programacion.lineal;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.Collections;
+import java.util.Map;
 
 import javax.swing.JTable;
 import javax.swing.table.DefaultTableCellRenderer;
@@ -79,6 +83,8 @@ public final class TableroVista {
         public boolean[][] cambio;
         /** Solo Simplex Revisado: bloque de cada columna del cuerpo. */
         public Bloque[] bloqueColumna;
+        /** Texto de ayuda por etiqueta visible, para celdas y encabezados. */
+        public Map<String, String> tooltips = Collections.emptyMap();
     }
 
     private TableroVista() {
@@ -146,6 +152,26 @@ public final class TableroVista {
             }
         });
         tabla.setDefaultRenderer(Object.class, new Renderer(d, m, n));
+        tabla.getTableHeader().putClientProperty("vertex.tooltips", d.tooltips);
+        if (!Boolean.TRUE.equals(tabla.getTableHeader().getClientProperty("vertex.tooltips.installed"))) {
+            tabla.getTableHeader().putClientProperty("vertex.tooltips.installed", true);
+            tabla.getTableHeader().addMouseMotionListener(new MouseAdapter() {
+                @Override
+                public void mouseMoved(MouseEvent event) {
+                    int columna = tabla.getTableHeader().columnAtPoint(event.getPoint());
+                    if (columna < 0) {
+                        tabla.getTableHeader().setToolTipText(null);
+                        return;
+                    }
+                    String encabezado = String.valueOf(tabla.getColumnModel().getColumn(columna).getHeaderValue());
+                    @SuppressWarnings("unchecked")
+                    Map<String, String> tooltips = (Map<String, String>) tabla.getTableHeader()
+                            .getClientProperty("vertex.tooltips");
+                    String tooltip = tooltips.get(encabezado);
+                    tabla.getTableHeader().setToolTipText(tooltip);
+                }
+            });
+        }
         tabla.setRowHeight(26);
         tabla.getTableHeader().setReorderingAllowed(false);
         tabla.repaint();
@@ -167,6 +193,8 @@ public final class TableroVista {
         public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
                 boolean hasFocus, int row, int column) {
             Component c = super.getTableCellRendererComponent(table, value, false, false, row, column);
+            String tooltip = value == null ? null : d.tooltips.get(value.toString());
+            setToolTipText(tooltip);
             setHorizontalAlignment(CENTER);
             Font base = table.getFont();
             c.setFont(base);

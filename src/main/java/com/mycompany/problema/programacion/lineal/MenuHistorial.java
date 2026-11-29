@@ -1,6 +1,7 @@
 package com.mycompany.problema.programacion.lineal;
 
 import com.mycompany.problema.programacion.lineal.algoritmos.Json_History;
+import com.mycompany.problema.programacion.lineal.parser.EtiquetasProblema;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -62,6 +63,8 @@ public class MenuHistorial {
      * que el selector evalúe la compatibilidad con la letra correcta.
      */
     private java.util.function.Consumer<Boolean> alCambiarModo = dual -> {
+    };
+    private java.util.function.Consumer<EtiquetasProblema> alCargarEtiquetas = etiquetas -> {
     };
 
     private final BotonFade boton;
@@ -485,6 +488,10 @@ public class MenuHistorial {
         this.alCambiarModo = alCambiarModo;
     }
 
+    public void setAlCargarEtiquetas(java.util.function.Consumer<EtiquetasProblema> alCargarEtiquetas) {
+        this.alCargarEtiquetas = alCargarEtiquetas;
+    }
+
     /**
      * Carga un problema con el formato de history.json (z, Tipo, R,
      * Metodos) en el Editor. Lo usan tanto el historial como la pantalla de
@@ -508,6 +515,15 @@ public class MenuHistorial {
             }
         }
         campoRestricciones.setText(sb.toString());
+        try {
+            alCargarEtiquetas.accept(EtiquetasProblema.desdeJson(obj.optJSONObject("Etiquetas")));
+        } catch (IllegalArgumentException ex) {
+            alCargarEtiquetas.accept(EtiquetasProblema.vacias());
+            javax.swing.JOptionPane.showMessageDialog(ownerVentana,
+                    "El registro contiene etiquetas inválidas; el problema se cargó con los nombres predeterminados.\n"
+                    + ex.getMessage(),
+                    "Etiquetas del historial", javax.swing.JOptionPane.WARNING_MESSAGE);
+        }
 
         // Se restauran TODOS los métodos guardados (no solo el primero), y
         // después de cargar Z/restricciones para que la compatibilidad se

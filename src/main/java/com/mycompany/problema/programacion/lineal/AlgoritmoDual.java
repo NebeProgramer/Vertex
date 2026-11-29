@@ -56,10 +56,20 @@ public class AlgoritmoDual extends javax.swing.JFrame implements MetodoPL {
     /** Nombres a mostrar (xij originales); identidad = "x" + k, como siempre. */
     private com.mycompany.problema.programacion.lineal.parser.MapeoVariables mapeo
             = com.mycompany.problema.programacion.lineal.parser.MapeoVariables.identidad();
+    private PresentacionProblema presentacion = new PresentacionProblema(
+            com.mycompany.problema.programacion.lineal.parser.EtiquetasProblema.vacias(),
+            com.mycompany.problema.programacion.lineal.parser.MapeoVariables.identidad(), new String[0]);
 
     @Override
     public void setNombresVariables(com.mycompany.problema.programacion.lineal.parser.MapeoVariables mapeo) {
         this.mapeo = mapeo;
+    }
+
+    @Override
+    public void setPresentacionProblema(PresentacionProblema presentacion) {
+        this.presentacion = presentacion;
+        this.presentacion.instalarTooltip(txtResultado);
+        this.presentacion.instalarTooltip(lblPaso);
     }
 
     @Override
@@ -269,10 +279,10 @@ public class AlgoritmoDual extends javax.swing.JFrame implements MetodoPL {
 
         varNames = new String[numVars + numSlack];
         for (int k = 0; k < numVars; k++) {
-            varNames[k] = mapeo.nombreDe(ordered.get(k));
+            varNames[k] = presentacion.nombreVariable(mapeo.nombreDe(ordered.get(k)));
         }
         for (int i = 0; i < numSlack; i++) {
-            varNames[numVars + i] = "s" + (i + 1);
+            varNames[numVars + i] = presentacion.nombreAuxiliar("s", i + 1, i);
         }
 
         int totalCols = numVars + numSlack + 1;
@@ -428,9 +438,10 @@ public class AlgoritmoDual extends javax.swing.JFrame implements MetodoPL {
                         sensC, sensA, sensB, esMin, sensBase, sensNegada);
         String[] restricciones = new String[sensB.length];
         for (int i = 0; i < restricciones.length; i++) {
-            restricciones[i] = "R" + (i + 1);
+            restricciones[i] = presentacion.nombreRestriccion(i);
         }
-        new VentanaSensibilidad(this, "Simplex Dual", s, java.util.Arrays.copyOf(varNames, numVars), restricciones)
+        new VentanaSensibilidad(this, "Simplex Dual", s, java.util.Arrays.copyOf(varNames, numVars), restricciones,
+                presentacion.tooltipsVariables())
                 .setVisible(true);
     }
 
@@ -481,6 +492,7 @@ public class AlgoritmoDual extends javax.swing.JFrame implements MetodoPL {
 
         TableroVista.Datos d = new TableroVista.Datos();
         d.variables = varNames.clone();
+        d.tooltips = presentacion.tooltipsTablero();
         d.conTheta = false;
         d.cj = new String[cols];
         for (int j = 0; j < cols; j++) {

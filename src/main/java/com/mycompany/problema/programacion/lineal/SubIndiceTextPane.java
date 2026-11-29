@@ -34,6 +34,7 @@ public class SubIndiceTextPane extends JTextPane {
         int tamNormal = 22;
         int tamSub = 12;
 
+        setComponentOrientation(java.awt.ComponentOrientation.LEFT_TO_RIGHT);
         StyleConstants.setFontFamily(normal, familia);
         StyleConstants.setFontSize(normal, tamNormal);
         StyleConstants.setSubscript(normal, false);
@@ -88,7 +89,9 @@ public class SubIndiceTextPane extends JTextPane {
         } catch (BadLocationException ex) {
             return;
         }
-        int caret = Math.min(getCaretPosition(), texto.length());
+        javax.swing.text.Caret caret = getCaret();
+        int dot = Math.min(caret.getDot(), texto.length());
+        int mark = Math.min(caret.getMark(), texto.length());
 
         boolean enSubindice = false;
         int inicioSub = -1;
@@ -121,10 +124,12 @@ public class SubIndiceTextPane extends JTextPane {
             doc.setCharacterAttributes(inicioSub, texto.length() - inicioSub, subindice, true);
         }
 
-        setCaretPosition(caret);
-        // Asegura que lo próximo que se escriba salga en tamaño normal
-        // (por si el cursor quedó justo después de un subíndice).
+        caret.setDot(dot);
         setCharacterAttributes(normal, false);
+        caret.setDot(mark);
+        caret.moveDot(dot);
+        revalidate();
+        repaint();
     }
 
     /** Letra después de la cual los dígitos van como subíndice: 'x' (primal) o 'y' (dual). */

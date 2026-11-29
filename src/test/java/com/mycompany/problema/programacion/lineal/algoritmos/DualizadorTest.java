@@ -23,6 +23,8 @@ class DualizadorTest {
         assertEquals("Min", d.getTipo());
         assertEquals("4y1 + 12y2 + 18y3", d.getFO());
         assertArrayEquals(new String[]{"y1 + 3y3 >= 3", "2y2 + 2y3 >= 5"}, d.getR());
+        assertArrayEquals(new int[]{0, 1, 2}, d.getRestriccionOrigenPorVariable());
+        assertArrayEquals(new int[]{1, 2}, d.getVariableOrigenPorRestriccion());
         assertTrue(d.getPasos().isEmpty());
     }
 
@@ -69,6 +71,7 @@ class DualizadorTest {
                 new String[]{"x1 + x2 = 5", "x2 <= 3"}, "Max", 'x', 'y');
         assertEquals("5y1 - 5y2 + 3y3", d.getFO());
         assertArrayEquals(new String[]{"y1 - y2 >= 2", "y1 - y2 + y3 >= 3"}, d.getR());
+        assertArrayEquals(new int[]{0, 0, 1}, d.getRestriccionOrigenPorVariable());
         // Max 2x1 + 3x2 con x1 + x2 = 5, x2 <= 3 → x = (2, 3), Z = 13; y1 − y2 = 2, y3 = 1 → W = 10 + 3 = 13
     }
 

@@ -39,6 +39,8 @@ public class SeleccionMultiAlgoritmo {
     private final JPopupMenu popup = new JPopupMenu();
     private final JCheckBox decidirAutomaticamente = new JCheckBox("Decide por mi");
     private boolean actualizandoCombo;
+    private Runnable alCambiarSeleccion = () -> {
+    };
     private final Map<String, JCheckBox> checks = new LinkedHashMap<>();
     /** Orden real en que se fueron marcando (no el orden fijo de NOMBRES). */
     private final List<String> ordenSeleccion = new LinkedList<>();
@@ -89,6 +91,11 @@ public class SeleccionMultiAlgoritmo {
 
     public JPanel getPanel() {
         return panel;
+    }
+
+    public void setAlCambiarSeleccion(Runnable alCambiarSeleccion) {
+        this.alCambiarSeleccion = alCambiarSeleccion == null ? () -> {
+        } : alCambiarSeleccion;
     }
 
     /** El flujo múltiple se activa únicamente cuando hay dos o más algoritmos. */
@@ -243,5 +250,6 @@ public class SeleccionMultiAlgoritmo {
             }
             actualizarResumen();
         }
+        alCambiarSeleccion.run();
     }
 }

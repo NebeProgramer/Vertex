@@ -67,11 +67,18 @@ public class GraficoPanel extends JPanel {
     /** Nombres de los ejes y del cuadro flotante; por defecto x1 y x2 (otros si el problema venía en xij). */
     private String nombreEjeX = "x1";
     private String nombreEjeY = "x2";
+    private String identificadorTecnicoX;
+    private String identificadorTecnicoY;
 
     public void setNombresEjes(String nombreX, String nombreY) {
         this.nombreEjeX = nombreX;
         this.nombreEjeY = nombreY;
         repaint();
+    }
+
+    public void setIdentificadoresTecnicos(String identificadorX, String identificadorY) {
+        this.identificadorTecnicoX = identificadorX;
+        this.identificadorTecnicoY = identificadorY;
     }
 
     public void limpiar() {
@@ -103,6 +110,11 @@ public class GraficoPanel extends JPanel {
                         && Math.abs(datos[1] - optimo[1]) < 1e-6;
                 return "<html>" + nombreEjeX + " = " + FormatoNumero.fmt(datos[0])
                         + "<br>" + nombreEjeY + " = " + FormatoNumero.fmt(datos[1])
+                        + (identificadorTecnicoX != null || identificadorTecnicoY != null
+                                ? "<br>Identificadores internos: "
+                                + (identificadorTecnicoX == null ? nombreEjeX : identificadorTecnicoX) + ", "
+                                + (identificadorTecnicoY == null ? nombreEjeY : identificadorTecnicoY)
+                                : "")
                         + "<br>Z = " + FormatoNumero.fmt(datos[2])
                         + (esOptimo ? "<br><b>(óptimo)</b>" : "") + "</html>";
             }

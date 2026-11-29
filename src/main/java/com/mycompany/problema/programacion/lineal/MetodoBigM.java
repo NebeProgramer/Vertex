@@ -58,10 +58,20 @@ public class MetodoBigM extends javax.swing.JFrame implements MetodoPL {
     /** Nombres a mostrar (xij originales); identidad = "x" + k, como siempre. */
     private com.mycompany.problema.programacion.lineal.parser.MapeoVariables mapeo
             = com.mycompany.problema.programacion.lineal.parser.MapeoVariables.identidad();
+    private PresentacionProblema presentacion = new PresentacionProblema(
+            com.mycompany.problema.programacion.lineal.parser.EtiquetasProblema.vacias(),
+            com.mycompany.problema.programacion.lineal.parser.MapeoVariables.identidad(), new String[0]);
 
     @Override
     public void setNombresVariables(com.mycompany.problema.programacion.lineal.parser.MapeoVariables mapeo) {
         this.mapeo = mapeo;
+    }
+
+    @Override
+    public void setPresentacionProblema(PresentacionProblema presentacion) {
+        this.presentacion = presentacion;
+        this.presentacion.instalarTooltip(txtResultado);
+        this.presentacion.instalarTooltip(lblPaso);
     }
 
     @Override
@@ -292,7 +302,7 @@ public class MetodoBigM extends javax.swing.JFrame implements MetodoPL {
         varNames = new String[totalVars];
         esArtificial = new boolean[totalVars];
         for (int k = 0; k < numVars; k++) {
-            varNames[k] = mapeo.nombreDe(ordered.get(k));
+            varNames[k] = presentacion.nombreVariable(mapeo.nombreDe(ordered.get(k)));
         }
 
         int totalCols = totalVars + 1; // + RHS
@@ -302,6 +312,11 @@ public class MetodoBigM extends javax.swing.JFrame implements MetodoPL {
         // Como en los apuntes: holgura (+s) o exceso (−s) y artificial A
         // llevan el número de su restricción.
         int colLibre = numVars;
+        // restricción a la que pertenece cada columna s (holgura o exceso); −1 en las demás.
+        // Las columnas van intercaladas (s1, A1, s2, A2...), así que la sensibilidad no puede
+        // suponer que la s básica de la fila i es la de la restricción i.
+        int[] restriccionDeHolgura = new int[totalVars];
+        java.util.Arrays.fill(restriccionDeHolgura, -1);
         for (int i = 0; i < m; i++) {
             for (int k = 0; k < numVars; k++) {
                 T[i][k] = A[i][k];
@@ -311,24 +326,26 @@ public class MetodoBigM extends javax.swing.JFrame implements MetodoPL {
             switch (ops[i]) {
                 case "<=" -> {
                     int col = colLibre++;
-                    varNames[col] = "s" + (i + 1);
+                    varNames[col] = presentacion.nombreAuxiliar("s", i + 1, i);
                     T[i][col] = 1.0;
                     basis[i] = col;
+                    restriccionDeHolgura[col] = i;
                 }
                 case ">=" -> {
                     int colE = colLibre++;
-                    varNames[colE] = "s" + (i + 1);
+                    varNames[colE] = presentacion.nombreAuxiliar("s", i + 1, i);
                     T[i][colE] = -1.0;
+                    restriccionDeHolgura[colE] = i;
 
                     int colA = colLibre++;
-                    varNames[colA] = "A" + (i + 1);
+                    varNames[colA] = presentacion.nombreAuxiliar("A", i + 1, i);
                     esArtificial[colA] = true;
                     T[i][colA] = 1.0;
                     basis[i] = colA;
                 }
                 case "=" -> {
                     int colA = colLibre++;
-                    varNames[colA] = "A" + (i + 1);
+                    varNames[colA] = presentacion.nombreAuxiliar("A", i + 1, i);
                     esArtificial[colA] = true;
                     T[i][colA] = 1.0;
                     basis[i] = colA;
@@ -452,11 +469,14 @@ public class MetodoBigM extends javax.swing.JFrame implements MetodoPL {
                 } else {
                     sensB[i] = bOriginal[i];
                 }
+                // en la forma <= del análisis (las >= multiplicadas por −1) la s de la
+                // restricción j es su holgura, columna numVars + j, esté en la fila que esté;
+                // una artificial que siguió básica (en 0) no tiene equivalente
                 int col = basis[i];
                 if (col < numVars) {
                     sensBase[i] = col;
-                } else if (col < totalVars) {
-                    sensBase[i] = numVars + i;
+                } else if (restriccionDeHolgura[col] >= 0) {
+                    sensBase[i] = numVars + restriccionDeHolgura[col];
                 } else {
                     puedeAnalizar = false;
                 }
@@ -570,6 +590,7 @@ public class MetodoBigM extends javax.swing.JFrame implements MetodoPL {
 
         TableroVista.Datos d = new TableroVista.Datos();
         d.variables = varNames.clone();
+        d.tooltips = presentacion.tooltipsTablero();
         d.cj = new String[cols];
         for (int j = 0; j < cols; j++) {
             d.cj[j] = fmtM(cjC[j], cjM[j]);
@@ -689,23 +710,29 @@ public class MetodoBigM extends javax.swing.JFrame implements MetodoPL {
         return sb.toString();
     }
 
+    /** Sensibilidad de la solución óptima, o null si no se puede analizar (ver mostrarSensibilidad). */
+    AnalisisSensibilidad analisisSensibilidad() {
+        return sensBase == null ? null
+                : AnalisisSensibilidad.calcular(sensC, sensA, sensB, esMin, sensBase, sensNegada);
+    }
+
     private void mostrarSensibilidad() {
-        if (sensBase == null) {
+        AnalisisSensibilidad s = analisisSensibilidad();
+        if (s == null) {
             javax.swing.JOptionPane.showMessageDialog(this,
                     factible
-                            ? "La sensibilidad todavía no está disponible para restricciones de igualdad."
+                            ? "La sensibilidad no está disponible con restricciones = ni cuando una variable artificial termina en la base (en 0)."
                             : "No hay una solución óptima factible que analizar.",
                     "Sensibilidad", javax.swing.JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        AnalisisSensibilidad s = AnalisisSensibilidad.calcular(
-                sensC, sensA, sensB, esMin, sensBase, sensNegada);
         String[] restricciones = new String[sensB.length];
         for (int i = 0; i < restricciones.length; i++) {
-            restricciones[i] = "R" + (i + 1);
+            restricciones[i] = presentacion.nombreRestriccion(i);
         }
         new VentanaSensibilidad(this, "Big M", s,
-                java.util.Arrays.copyOf(varNames, numVars), restricciones).setVisible(true);
+                java.util.Arrays.copyOf(varNames, numVars), restricciones,
+                presentacion.tooltipsVariables()).setVisible(true);
     }
 
     private double parseNum(String s) {

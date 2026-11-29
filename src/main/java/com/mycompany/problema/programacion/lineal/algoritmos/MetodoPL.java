@@ -33,4 +33,9 @@ public interface MetodoPL {
      */
     default void setNombresVariables(com.mycompany.problema.programacion.lineal.parser.MapeoVariables mapeo) {
     }
+
+    /** Contexto de nombres personalizados para una única resolución de PL general. */
+    default void setPresentacionProblema(
+            com.mycompany.problema.programacion.lineal.PresentacionProblema presentacion) {
+    }
 }

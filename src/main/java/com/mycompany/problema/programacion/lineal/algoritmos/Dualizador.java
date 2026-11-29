@@ -46,12 +46,17 @@ public final class Dualizador {
         private final String[] r;
         private final String tipo;
         private final List<String> pasos;
+        private final int[] restriccionOrigenPorVariable;
+        private final int[] variableOrigenPorRestriccion;
 
-        Resultado(String fo, String[] r, String tipo, List<String> pasos) {
+        Resultado(String fo, String[] r, String tipo, List<String> pasos,
+                int[] restriccionOrigenPorVariable, int[] variableOrigenPorRestriccion) {
             this.fo = fo;
             this.r = r;
             this.tipo = tipo;
             this.pasos = Collections.unmodifiableList(pasos);
+            this.restriccionOrigenPorVariable = restriccionOrigenPorVariable.clone();
+            this.variableOrigenPorRestriccion = variableOrigenPorRestriccion.clone();
         }
 
         /** Función objetivo del dual, ej: "4y1 + 12y2 + 18y3". */
@@ -72,6 +77,16 @@ public final class Dualizador {
         /** Qué restricciones se partieron o se multiplicaron por −1 (para avisarle al usuario). */
         public List<String> getPasos() {
             return pasos;
+        }
+
+        /** Restricción primal (índice base cero) que origina cada variable dual. */
+        public int[] getRestriccionOrigenPorVariable() {
+            return restriccionOrigenPorVariable.clone();
+        }
+
+        /** Variable primal (identificador numérico) que origina cada restricción dual. */
+        public int[] getVariableOrigenPorRestriccion() {
+            return variableOrigenPorRestriccion.clone();
         }
     }
 
@@ -101,6 +116,7 @@ public final class Dualizador {
 
         List<double[]> filas = new ArrayList<>();
         List<Double> lados = new ArrayList<>();
+        List<Integer> restriccionOrigenPorVariable = new ArrayList<>();
         List<String> pasos = new ArrayList<>();
         List<Map<Integer, Double>> lhsLeidos = new ArrayList<>();
         List<String> operadores = new ArrayList<>();
@@ -148,15 +164,19 @@ public final class Dualizador {
                 // la del sentido pedido queda igual; la otra se multiplica por −1
                 filas.add(a.clone());
                 lados.add(b);
+                restriccionOrigenPorVariable.add(i);
                 filas.add(negar(a));
                 lados.add(-b);
+                restriccionOrigenPorVariable.add(i);
             } else if (op.equals(sentidoPedido)) {
                 filas.add(a);
                 lados.add(b);
+                restriccionOrigenPorVariable.add(i);
             } else {
                 pasos.add("La restricción " + (i + 1) + " (" + op + ") se multiplicó por −1 para quedar " + sentidoPedido + ".");
                 filas.add(negar(a));
                 lados.add(-b);
+                restriccionOrigenPorVariable.add(i);
             }
         }
 
@@ -179,7 +199,10 @@ public final class Dualizador {
             rDual[j] = lhs + " " + sentidoDual + " " + numero(coefsFO.get(variables.get(j)));
         }
 
-        return new Resultado(fo.toString(), rDual, maximizar ? "Min" : "Max", pasos);
+        int[] origenVariable = variables.stream().mapToInt(Integer::intValue).toArray();
+        int[] origenRestriccion = restriccionOrigenPorVariable.stream().mapToInt(Integer::intValue).toArray();
+        return new Resultado(fo.toString(), rDual, maximizar ? "Min" : "Max", pasos,
+                origenRestriccion, origenVariable);
     }
 
     /** Cambia cada "y3" (o "Y3") por "x3" en una sola pasada; con 'x' devuelve el texto igual. */

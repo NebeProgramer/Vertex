@@ -11,6 +11,7 @@ import java.util.*;
 import java.util.prefs.Preferences;
 import com.mycompany.problema.programacion.lineal.parser.ParserLP;
 import com.mycompany.problema.programacion.lineal.parser.MapeoVariables;
+import com.mycompany.problema.programacion.lineal.parser.EtiquetasProblema;
 import com.mycompany.problema.programacion.lineal.algoritmos.MetodoPL;
 
 /**
@@ -25,10 +26,10 @@ public class PrincipalPage extends javax.swing.JFrame {
             = new com.mycompany.problema.programacion.lineal.algoritmos.Json_History();
     /** Nombre del algoritmo que efectivamente se resolvió en el último "Calcular" (para el historial). */
     private String ultimoMetodoResuelto;
-    private java.util.Set<Integer> variablesEnteras = new java.util.HashSet<>();
-    private java.util.Set<Integer> variablesBinarias = new java.util.HashSet<>();
     private MenuHistorial menuHistorial;
     private SeleccionMultiAlgoritmo seleccionMulti;
+    private EtiquetasProblema etiquetas = EtiquetasProblema.vacias();
+    private javax.swing.JButton botonPersonalizar;
 
     // Pestañas Editor / Texto libre (2.0.0)
     private static final String CARTA_EDITOR = "editor";
@@ -72,6 +73,7 @@ public class PrincipalPage extends javax.swing.JFrame {
         reorganizarPrincipal();
         instalarFondoTematico();
         instalarMenuHistorial();
+        instalarPersonalizacion();
         restaurarPosicionVentana();
         addWindowListener(new java.awt.event.WindowAdapter() {
             @Override
@@ -137,9 +139,14 @@ public class PrincipalPage extends javax.swing.JFrame {
         botonLimpiar.setPreferredSize(new java.awt.Dimension(120, 40));
         botonLimpiar.setToolTipText("Borra Z, las restricciones y el algoritmo elegido");
         botonLimpiar.addActionListener(e -> limpiarEditor());
+        botonPersonalizar = PantallaTextoLibre.crearBotonSecundario("Personalizar");
+        botonPersonalizar.setFont(new java.awt.Font("Segoe UI", java.awt.Font.PLAIN, 15));
+        botonPersonalizar.setPreferredSize(new java.awt.Dimension(140, 40));
+        botonPersonalizar.addActionListener(e -> abrirPersonalizacion());
         javax.swing.JPanel botones = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.CENTER, 12, 0));
         botones.setOpaque(false);
         botones.add(botonLimpiar);
+        botones.add(botonPersonalizar);
         botones.add(CalcButton);
 
         java.awt.GridBagConstraints gbc = new java.awt.GridBagConstraints();
@@ -213,14 +220,17 @@ public class PrincipalPage extends javax.swing.JFrame {
         final String foDual;
         final String rDual;
         final String tipoDual;
+        final EtiquetasProblema etiquetas;
 
-        InstantaneaPrimal(String fo, String r, String tipo, String foDual, String rDual, String tipoDual) {
+        InstantaneaPrimal(String fo, String r, String tipo, String foDual, String rDual, String tipoDual,
+                EtiquetasProblema etiquetas) {
             this.fo = fo;
             this.r = r;
             this.tipo = tipo;
             this.foDual = foDual;
             this.rDual = rDual;
             this.tipoDual = tipoDual;
+            this.etiquetas = etiquetas;
         }
 
         /** true si el dual sigue tal cual se generó (ni el texto ni Max/Min se tocaron). */
@@ -251,6 +261,7 @@ public class PrincipalPage extends javax.swing.JFrame {
 
         if (fo.isEmpty() && rTexto.isEmpty()) {
             instantanea = null;
+            etiquetas = EtiquetasProblema.vacias();
             aplicarModo(aDual);
             return;
         }
@@ -263,6 +274,7 @@ public class PrincipalPage extends javax.swing.JFrame {
             ObjetiveFunction.setText(p.fo);
             Restrictions.setText(p.r);
             ZType.setSelectedItem(p.tipo);
+            etiquetas = p.etiquetas;
             seleccionMulti.recalcularCompatibilidad();
             return;
         }
@@ -281,12 +293,16 @@ public class PrincipalPage extends javax.swing.JFrame {
                     = com.mycompany.problema.programacion.lineal.algoritmos.Dualizador.dualizar(
                             fo, r, tipo, Dualidad.letra(), aDual ? 'y' : 'x');
             String rNuevo = String.join("\n", d.getR());
-            instantanea = aDual ? new InstantaneaPrimal(fo, rTexto, tipo, d.getFO(), rNuevo, d.getTipo()) : null;
+            instantanea = aDual ? new InstantaneaPrimal(fo, rTexto, tipo, d.getFO(), rNuevo, d.getTipo(),
+                    etiquetas) : null;
+            EtiquetasProblema etiquetasNuevas = MapeoEtiquetasDual.mapear(
+                    etiquetas, d, r, Dualidad.letra(), aDual ? 'y' : 'x');
 
             aplicarModo(aDual);
             ObjetiveFunction.setText(d.getFO());
             Restrictions.setText(rNuevo);
             ZType.setSelectedItem(d.getTipo());
+            etiquetas = etiquetasNuevas;
 
             // corto: la explicación del dual está en la ayuda (?) y el tooltip de la D dice cómo volver;
             // las viñetas de abajo (qué se partió o se multiplicó por −1) son lo que vale la pena leer
@@ -404,6 +420,7 @@ public class PrincipalPage extends javax.swing.JFrame {
         }
         ObjetiveFunction.setText("");
         Restrictions.setText("");
+        etiquetas = EtiquetasProblema.vacias();
         ZType.setSelectedIndex(0);
         instantanea = null;
         aplicarModo(false);
@@ -606,7 +623,8 @@ public class PrincipalPage extends javax.swing.JFrame {
                 .put("z", ObjetiveFunction.getText())
                 .put("Tipo", String.valueOf(ZType.getSelectedItem()))
                 .put("R", Arrays.asList(Restrictions.getText().split("\\r?\\n", -1)))
-                .put("Metodos", seleccionMulti.getSeleccionados());
+                .put("Metodos", seleccionMulti.getSeleccionados())
+                .put("Etiquetas", etiquetas.aJson());
         if (Dualidad.esDual()) {
             estado.put("Modo", com.mycompany.problema.programacion.lineal.algoritmos.Json_History.MODO_DUAL);
         }
@@ -711,6 +729,9 @@ public class PrincipalPage extends javax.swing.JFrame {
             instantanea = null;
             aplicarModo(dual);
         });
+        menuHistorial.setAlCargarEtiquetas(cargadas -> {
+            etiquetas = cargadas;
+        });
         menuHistorial.setAlInyectar(() -> {
             if (!tabEditor.isSelected()) {
                 mostrarPantalla(CARTA_EDITOR);
@@ -727,6 +748,147 @@ public class PrincipalPage extends javax.swing.JFrame {
                 menuHistorial.reposicionar(getWidth(), getHeight());
             }
         });
+    }
+
+    private void instalarPersonalizacion() {
+        javax.swing.event.DocumentListener listener = new javax.swing.event.DocumentListener() {
+            @Override
+            public void insertUpdate(javax.swing.event.DocumentEvent e) {
+                actualizarEstadoPersonalizacion();
+            }
+
+            @Override
+            public void removeUpdate(javax.swing.event.DocumentEvent e) {
+                actualizarEstadoPersonalizacion();
+            }
+
+            @Override
+            public void changedUpdate(javax.swing.event.DocumentEvent e) {
+                actualizarEstadoPersonalizacion();
+            }
+        };
+        ObjetiveFunction.getDocument().addDocumentListener(listener);
+        Restrictions.getDocument().addDocumentListener(listener);
+        seleccionMulti.setAlCambiarSeleccion(this::actualizarEstadoPersonalizacion);
+        AlgoritmoBox.addActionListener(e -> actualizarEstadoPersonalizacion());
+        actualizarEstadoPersonalizacion();
+    }
+
+    private void actualizarEstadoPersonalizacion() {
+        if (botonPersonalizar == null) {
+            return;
+        }
+        String fo = ObjetiveFunction.getText();
+        String textoRestricciones = Restrictions.getText();
+        List<String> variables = variablesActuales(fo, textoRestricciones);
+        List<String> restricciones = restriccionesEditor(textoRestricciones);
+        String motivo = motivoPersonalizacion(fo, textoRestricciones, variables, restricciones);
+        botonPersonalizar.setEnabled(motivo == null);
+        botonPersonalizar.setToolTipText(motivo == null
+                ? "Personalizar nombres visibles de variables y restricciones"
+                : motivo);
+    }
+
+    private String motivoPersonalizacion(String fo, String textoRestricciones,
+            List<String> variables, List<String> restricciones) {
+        if (fo.trim().isEmpty() && textoRestricciones.trim().isEmpty()) {
+            return "Inserte un problema de programación lineal.";
+        }
+        if (fo.trim().isEmpty()) {
+            return "Ingrese la función objetivo para continuar.";
+        }
+        if (!funcionObjetivoCompleta(fo)) {
+            return "Complete la función objetivo antes de personalizar.";
+        }
+        if (restricciones.isEmpty()) {
+            return "Agregue al menos una restricción completa.";
+        }
+        if (!restriccionesCompletas(restricciones)) {
+            return "Complete todas las restricciones antes de personalizar.";
+        }
+        if (variables.isEmpty()) {
+            return "Escriba variables de decisión en el problema.";
+        }
+
+        boolean compatible = true;
+        List<String> seleccionados = seleccionMulti.isModoMultiActivo()
+                ? seleccionMulti.getSeleccionados()
+                : Collections.singletonList(String.valueOf(AlgoritmoBox.getSelectedItem()));
+        for (String nombre : seleccionados) {
+            if (usaMatrizXij(nombre)) {
+                compatible = false;
+                break;
+            }
+        }
+        if (compatible && !Dualidad.esDual() && seleccionados.contains("Decide por mi")) {
+            String[] r = restricciones.toArray(new String[0]);
+            compatible = !checkHungaro(r, fo, 0) && !checkCostosDuales(r, fo, 0);
+        }
+        return compatible ? null : "No disponible para Húngaro o Costos Duales.";
+    }
+
+    static boolean funcionObjetivoCompleta(String fo) {
+        try {
+            return !com.mycompany.problema.programacion.lineal.parser.ParserLP
+                    .parsearTerminos(aX(fo)).isEmpty();
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+    static boolean restriccionesCompletas(List<String> restricciones) {
+        if (restricciones.isEmpty()) {
+            return false;
+        }
+        for (String restriccion : restricciones) {
+            try {
+                String[] partes = com.mycompany.problema.programacion.lineal.parser.ParserLP
+                        .partirRestriccion(aX(restriccion));
+                if (com.mycompany.problema.programacion.lineal.parser.ParserLP
+                        .parsearTerminos(partes[0]).isEmpty()
+                        || !Double.isFinite(Double.parseDouble(partes[2]))) {
+                    return false;
+                }
+            } catch (IllegalArgumentException ex) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void abrirPersonalizacion() {
+        actualizarEstadoPersonalizacion();
+        if (!botonPersonalizar.isEnabled()) {
+            return;
+        }
+        List<String> variables = variablesActuales(ObjetiveFunction.getText(), Restrictions.getText());
+        List<String> restricciones = restriccionesEditor(Restrictions.getText());
+        if (variables.isEmpty() || restricciones.isEmpty()) {
+            actualizarEstadoPersonalizacion();
+            return;
+        }
+        DialogoPersonalizar dialogo = new DialogoPersonalizar(this, variables, restricciones, etiquetas);
+        dialogo.setVisible(true);
+        if (dialogo.aceptado()) {
+            EtiquetasProblema resultado = dialogo.resultado();
+            etiquetas = etiquetas.actualizarParaModelo(resultado, variables, restricciones);
+        }
+    }
+
+    private static List<String> variablesActuales(String fo, String textoRestricciones) {
+        LinkedHashSet<String> variables = new LinkedHashSet<>();
+        Pattern patron = Pattern.compile("(?<![A-Za-z])([xy]\\d+)", Pattern.CASE_INSENSITIVE);
+        Matcher m = patron.matcher((fo == null ? "" : fo) + "\n" + (textoRestricciones == null ? "" : textoRestricciones));
+        while (m.find()) {
+            variables.add(m.group(1).toLowerCase(Locale.ROOT));
+        }
+        return new ArrayList<>(variables);
+    }
+
+    private static List<String> restriccionesEditor(String texto) {
+        List<String> restricciones = new ArrayList<>();
+        restricciones.addAll(java.util.Arrays.asList(lineasNoVacias(texto)));
+        return restricciones;
     }
 
     private void instalarSeleccionMultiple() {
@@ -762,8 +924,10 @@ public class PrincipalPage extends javax.swing.JFrame {
         switch (nombreAlgoritmo) {
             case "Grafico":
                 return p.variables == 2 ? null : "Requiere exactamente 2 variables (hay " + p.variables + ")";
+            case "Simplex Revisado":
+                // con >=, = o lados derechos negativos usa dos fases (fase I con artificiales)
+                return null;
             case "Simplex":
-            case "Simplex Revisado": // mismos requisitos: base inicial = holguras
                 if (p.hayMayorIgual || p.hayIgual) {
                     return "Solo restricciones <= (para >= o = usa Big M)";
                 }
@@ -1196,19 +1360,13 @@ public class PrincipalPage extends javax.swing.JFrame {
             // las ventanas vuelven a mostrar y (planoPara). El historial guarda lo escrito.
             String[] lineas = Restrictions.getText().split("\\r?\\n");
             java.util.List<String> restriccionesReales = new java.util.ArrayList<>();
-            variablesEnteras.clear();
-            variablesBinarias.clear();
             for (String linea : lineas) {
-                String limpia = linea.replaceAll("\\s+", "");
-                if (limpia.toLowerCase().startsWith("enteras:")) {
-                    variablesEnteras.addAll(extraerIndices(limpia.substring(limpia.indexOf(':') + 1)));
-                } else if (limpia.toLowerCase().startsWith("binarias:")) {
-                    variablesBinarias.addAll(extraerIndices(limpia.substring(limpia.indexOf(':') + 1)));
-                } else if (!limpia.isEmpty()) {
+                if (!linea.trim().isEmpty()) { // una línea en blanco no es una restricción
                     restriccionesReales.add(linea);
                 }
             }
             lineas = restriccionesReales.toArray(new String[0]);
+            String[] restriccionesDeUsuario = lineas.clone();
             verificarLetra(ObjetiveFunction.getText(), lineas);
             for (int i = 0; i < lineas.length; i++) {
                 lineas[i] = aX(lineas[i]);
@@ -1237,13 +1395,6 @@ public class PrincipalPage extends javax.swing.JFrame {
             for (String[] fila : RMat) {
                 System.out.println(Arrays.toString(fila));
             }
-            if (!variablesEnteras.isEmpty() || !variablesBinarias.isEmpty()) {
-                resolverEntero(FO, RMat, tipo);
-                ultimoMetodoResuelto = "Programación Entera";
-                historial.guardarCalculo(deX(FO), deX(R), tipo, new String[]{ultimoMetodoResuelto}, modo);
-                return;
-            }
-
             //selección de metodo a usar
             ultimoMetodoResuelto = null;
 
@@ -1260,12 +1411,13 @@ public class PrincipalPage extends javax.swing.JFrame {
                             plano = planoPara(FO, R);
                         }
                         instancia.setNombresVariables(plano.mapeo);
+                        instancia.setPresentacionProblema(plano.presentacion);
                         instancia.resolver(plano.fo, plano.r, tipo);
                     }
                     resueltos.add(instancia);
                 }
                 new MultiCalculos(resueltos, elegidos).setVisible(true);
-                historial.guardarCalculo(deX(FO), deX(R), tipo, elegidos.toArray(new String[0]), modo);
+                guardarExito(FO, R, tipo, elegidos.toArray(new String[0]), modo);
                 return;
             }
 
@@ -1276,7 +1428,7 @@ public class PrincipalPage extends javax.swing.JFrame {
             // Para los algoritmos de PL general (1-5 y 8): el problema en x1..xn
             // (traducido si venía en xij). FO y R quedan intactos para el historial.
             ProblemaPlano p = ((indiceAlgoritmo >= 1 && indiceAlgoritmo <= 5) || indiceAlgoritmo == 8)
-                    ? planoPara(FO, R) : null;
+                    ? planoPara(FO, R, restriccionesDeUsuario) : null;
             switch (indiceAlgoritmo) {
                 case 0:
                     // interpretar el algoritmo a usar según las características del problema
@@ -1294,7 +1446,7 @@ public class PrincipalPage extends javax.swing.JFrame {
 
                     } else {
                         // el resto de la cadena es PL general: con xij, se traduce una vez
-                        p = planoPara(FO, R);
+                        p = planoPara(FO, R, restriccionesDeUsuario);
 
                         // 3. Método Dual Simplex
                         // Condición: solución inicial primal no factible pero dual sí factible
@@ -1374,7 +1526,7 @@ public class PrincipalPage extends javax.swing.JFrame {
 
             // Se resolvió algo de verdad (no se canceló un fallback) -> guardar/actualizar historial
             if (ultimoMetodoResuelto != null) {
-                historial.guardarCalculo(deX(FO), deX(R), tipo, new String[]{ultimoMetodoResuelto}, modo);
+                guardarExito(FO, R, tipo, new String[]{ultimoMetodoResuelto}, modo);
             }
 
         } catch (IllegalArgumentException ex) {
@@ -1398,12 +1550,13 @@ public class PrincipalPage extends javax.swing.JFrame {
     /** Igual que el anterior, pero mostrando las variables con sus nombres originales (xij). */
     private void resolverYMostrar(MetodoPL metodo, ProblemaPlano plano, String tipo, String nombreMetodo) {
         metodo.setNombresVariables(plano.mapeo);
+        metodo.setPresentacionProblema(plano.presentacion);
         resolverYMostrar(metodo, plano.fo, plano.r, tipo, nombreMetodo);
     }
 
     /** Pregunta si se quiere resolver con Simplex cuando el método elegido no aplica, y lo corre si acepta. */
     private void ofrecerFallbackSimplex(String motivo, String FO, String[] R, String tipo) {
-        ofrecerFallbackSimplex(motivo, new ProblemaPlano(FO, R, MapeoVariables.identidad()), tipo);
+        ofrecerFallbackSimplex(motivo, planoPara(FO, R), tipo);
     }
 
     private void ofrecerFallbackSimplex(String motivo, ProblemaPlano plano, String tipo) {
@@ -1425,11 +1578,13 @@ public class PrincipalPage extends javax.swing.JFrame {
         final String fo;
         final String[] r;
         final MapeoVariables mapeo;
+        final PresentacionProblema presentacion;
 
-        ProblemaPlano(String fo, String[] r, MapeoVariables mapeo) {
+        ProblemaPlano(String fo, String[] r, MapeoVariables mapeo, PresentacionProblema presentacion) {
             this.fo = fo;
             this.r = r;
             this.mapeo = mapeo;
+            this.presentacion = presentacion;
         }
     }
 
@@ -1440,12 +1595,37 @@ public class PrincipalPage extends javax.swing.JFrame {
      * son, devuelve los mismos FO y R, así que esos problemas no cambian.
      */
     private ProblemaPlano planoPara(String FO, String[] R) {
+        return planoPara(FO, R, R);
+    }
+
+    private ProblemaPlano planoPara(String FO, String[] R, String[] restriccionesOriginales) {
         MapeoVariables.Traduccion t = MapeoVariables.compactar(FO, R);
+        MapeoVariables mapeo;
+        String foPlano;
+        String[] rPlano;
         // en el dual los algoritmos reciben x, pero cada ventana muestra y1, y2...
         if (t.getMapeo().esIdentidad()) {
-            return new ProblemaPlano(FO, R, MapeoVariables.identidad().conLetra(Dualidad.letra()));
+            mapeo = MapeoVariables.identidad().conLetra(Dualidad.letra());
+            foPlano = FO;
+            rPlano = R;
+        } else {
+            mapeo = t.getMapeo().conLetra(Dualidad.letra());
+            foPlano = t.getFOPlano();
+            rPlano = t.getRPlano();
         }
-        return new ProblemaPlano(t.getFOPlano(), t.getRPlano(), t.getMapeo().conLetra(Dualidad.letra()));
+        PresentacionProblema presentacion = new PresentacionProblema(
+                etiquetas, mapeo, restriccionesOriginales);
+        return new ProblemaPlano(foPlano, rPlano, mapeo, presentacion);
+    }
+
+    private void guardarExito(String fo, String[] restricciones, String tipo, String[] metodos, String modo) {
+        String foUsuario = deX(fo);
+        String[] restriccionesUsuario = deX(restricciones);
+        List<String> variables = variablesActuales(foUsuario, String.join("\n", restriccionesUsuario));
+        etiquetas = etiquetas.conservarSolo(variables, Arrays.asList(restriccionesUsuario));
+        boolean compatible = Arrays.stream(metodos).noneMatch(PrincipalPage::usaMatrizXij);
+        historial.guardarCalculo(foUsuario, restriccionesUsuario, tipo, metodos, modo,
+                compatible ? etiquetas : EtiquetasProblema.vacias());
     }
 
     /** Húngaro y Costos Duales leen xij como matriz origen/destino: reciben el problema sin traducir. */
@@ -1507,103 +1687,6 @@ public class PrincipalPage extends javax.swing.JFrame {
             new PrincipalPage().setVisible(true);
         });
 
-    }
-
-    private void resolverEntero(String fo, String[][] matriz, String tipo) {
-        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("x(\\d+)", java.util.regex.Pattern.CASE_INSENSITIVE)
-                .matcher(fo);
-        java.util.TreeSet<Integer> indices = new java.util.TreeSet<>();
-        while (matcher.find()) {
-            indices.add(Integer.parseInt(matcher.group(1)));
-        }
-        int n = indices.size();
-        if (n == 0) {
-            throw new IllegalArgumentException("No se encontraron variables enteras.");
-        }
-        Integer[] vars = indices.toArray(new Integer[0]);
-        java.util.Map<Integer, String> coefFo = parseCoefficientsMap(fo);
-        double[] c = new double[n];
-        com.mycompany.problema.programacion.lineal.algoritmos.ProgramacionEntera.TipoVariable[] tipos =
-                new com.mycompany.problema.programacion.lineal.algoritmos.ProgramacionEntera.TipoVariable[n];
-        for (int j = 0; j < n; j++) {
-            c[j] = Double.parseDouble(coefFo.getOrDefault(vars[j], "0"));
-            tipos[j] = variablesBinarias.contains(vars[j])
-                    ? com.mycompany.problema.programacion.lineal.algoritmos.ProgramacionEntera.TipoVariable.BINARIA
-                    : variablesEnteras.contains(vars[j])
-                    ? com.mycompany.problema.programacion.lineal.algoritmos.ProgramacionEntera.TipoVariable.ENTERA
-                    : com.mycompany.problema.programacion.lineal.algoritmos.ProgramacionEntera.TipoVariable.CONTINUA;
-        }
-
-        java.util.List<double[]> filasA = new java.util.ArrayList<>();
-        java.util.List<Double> lados = new java.util.ArrayList<>();
-        for (String[] fila : matriz) {
-            double[] a = new double[n];
-            for (int j = 0; j < n; j++) {
-                a[j] = Double.parseDouble(fila[j]);
-            }
-            String op = fila[n];
-            double rhs = Double.parseDouble(fila[n + 1]);
-            if ("=".equals(op)) {
-                filasA.add(a.clone());
-                lados.add(rhs);
-                double[] negada = new double[n];
-                for (int j = 0; j < n; j++) {
-                    negada[j] = -a[j];
-                }
-                filasA.add(negada);
-                lados.add(-rhs);
-            } else if (">=".equals(op)) {
-                double[] negada = new double[n];
-                for (int j = 0; j < n; j++) {
-                    negada[j] = -a[j];
-                }
-                filasA.add(negada);
-                lados.add(-rhs);
-            } else {
-                if (rhs < 0) {
-                    for (int j = 0; j < n; j++) {
-                        a[j] = -a[j];
-                    }
-                    rhs = -rhs;
-                }
-                filasA.add(a);
-                lados.add(rhs);
-            }
-        }
-        double[][] a = filasA.toArray(new double[0][]);
-        double[] b = lados.stream().mapToDouble(Double::doubleValue).toArray();
-        com.mycompany.problema.programacion.lineal.algoritmos.ProgramacionEntera.Resultado r =
-                com.mycompany.problema.programacion.lineal.algoritmos.ProgramacionEntera.resolver(c, a, b,
-                "Min".equalsIgnoreCase(tipo), tipos);
-        if (!r.factible) {
-            throw new IllegalArgumentException("El problema entero no tiene solución factible.");
-        }
-
-        StringBuilder sb = new StringBuilder("Solución entera óptima:\n");
-        for (int j = 0; j < n; j++) {
-            sb.append(mapeoNombreVariable(vars[j])).append(" = ")
-                    .append(com.mycompany.problema.programacion.lineal.algoritmos.FormatoNumero.fmt(r.solucion[j]))
-                    .append("\n");
-        }
-        sb.append("Z = ").append(com.mycompany.problema.programacion.lineal.algoritmos.FormatoNumero.fmt(r.z));
-        if (r.multiples) {
-            sb.append("\nSoluciones óptimas múltiples: ").append(r.solucionesOptimas.size());
-        }
-        javax.swing.JOptionPane.showMessageDialog(this, sb.toString(), "Programación Entera",
-                javax.swing.JOptionPane.INFORMATION_MESSAGE);
-    }
-
-    private String mapeoNombreVariable(int indice) {
-        return Dualidad.esDual() ? "y" + indice : "x" + indice;
-    }
-
-    private static java.util.Set<Integer> extraerIndices(String texto) {
-        java.util.Set<Integer> indices = new java.util.TreeSet<>();
-        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("(\\d+)").matcher(texto);
-        while (matcher.find()) {
-            indices.add(Integer.parseInt(matcher.group(1)));
-        }
-        return indices;
     }
 
     public static String[][] validateAndBuild(String FO, String[] R) {

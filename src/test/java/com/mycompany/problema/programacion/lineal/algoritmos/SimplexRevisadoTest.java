@@ -88,4 +88,101 @@ class SimplexRevisadoTest {
         assertArrayEquals(new double[]{-1, 2}, inv[1], TOL);
         assertThrows(IllegalArgumentException.class, () -> Matrices.inversa(new double[][]{{1, 2}, {2, 4}}));
     }
+
+    // ---- con operadores: dos fases cuando hay >=, = o lados derechos negativos ----
+
+    private static SimplexRevisado.Resultado conOperadores(double[] c, double[][] A, double[] b, boolean min,
+            String... ops) {
+        return SimplexRevisado.resolver(c, A, b, ops, min);
+    }
+
+    /** Todo <=: sin fase I, los mismos 3 tableros que siempre (en 2.2.0 aparecía un tablero de fase I de más). */
+    @Test
+    void sinArtificialesNoHayFases() {
+        SimplexRevisado.Resultado r = conOperadores(new double[]{3, 5},
+                new double[][]{{1, 0}, {0, 2}, {3, 2}}, new double[]{4, 12, 18}, false, "<=", "<=", "<=");
+        assertFalse(r.conFases());
+        assertEquals(3, r.iteraciones.size());
+        assertEquals(0, r.iteraciones.get(0).fase);
+        assertEquals(36, r.z, TOL);
+    }
+
+    /**
+     * n_000028: Min 2x1 + 3x2 con >=. La fase I llega a x = (2, 2) en 3 tableros y la fase II
+     * ya arranca óptima. Antes las artificiales volvían a entrar en la fase II y daba x = (0, 0), Z = 0.
+     */
+    @Test
+    void dosFasesConMayorIgual() {
+        SimplexRevisado.Resultado r = conOperadores(new double[]{2, 3},
+                new double[][]{{1, 1}, {1, 2}}, new double[]{4, 6}, true, ">=", ">=");
+        assertTrue(r.conFases());
+        assertFalse(r.infactible);
+        assertEquals(10, r.z, TOL);
+        assertArrayEquals(new double[]{2, 2}, r.solucion, TOL);
+        assertEquals(4, r.iteraciones.size());
+        int[] fases = r.iteraciones.stream().mapToInt(it -> it.fase).toArray();
+        assertArrayEquals(new int[]{1, 1, 1, 2}, fases);
+        assertEquals(10, -r.iteraciones.get(0).z, TOL); // W = A1 + A2 = 4 + 6
+    }
+
+    /** Max 2x1 + 3x2 con x1 + x2 = 5 y x2 <= 3 → x = (2, 3), Z = 13. */
+    @Test
+    void igualdad() {
+        SimplexRevisado.Resultado r = conOperadores(new double[]{2, 3},
+                new double[][]{{1, 1}, {0, 1}}, new double[]{5, 3}, false, "=", "<=");
+        assertEquals(13, r.z, TOL);
+        assertArrayEquals(new double[]{2, 3}, r.solucion, TOL);
+    }
+
+    /** x1 + x2 <= 2 y x1 + x2 >= 5 se contradicen: W termina > 0. */
+    @Test
+    void infactible() {
+        SimplexRevisado.Resultado r = conOperadores(new double[]{1, 1},
+                new double[][]{{1, 1}, {1, 1}}, new double[]{2, 5}, false, "<=", ">=");
+        assertTrue(r.infactible);
+    }
+
+    /** Max x1 con x1 >= 1: la fase II no tiene θ válido. */
+    @Test
+    void noAcotadoConMayorIgual() {
+        SimplexRevisado.Resultado r = conOperadores(new double[]{1, 0},
+                new double[][]{{1, 0}}, new double[]{1}, false, ">=");
+        assertFalse(r.infactible);
+        assertTrue(r.noAcotado);
+    }
+
+    /** -x1 <= -3 se invierte a x1 >= 3: Min x1 + x2 con x2 <= 4 → x1 = 3, Z = 3. */
+    @Test
+    void ladoDerechoNegativoSeInvierte() {
+        SimplexRevisado.Resultado r = conOperadores(new double[]{1, 1},
+                new double[][]{{-1, 0}, {0, 1}}, new double[]{-3, 4}, true, "<=", "<=");
+        assertTrue(r.filaInvertida[0]);
+        assertTrue(r.conFases());
+        assertEquals(3, r.z, TOL);
+        assertArrayEquals(new double[]{3, 0}, r.solucion, TOL);
+    }
+
+    /**
+     * Max x1 + 5x2 con 3x1 + 2x2 <= 1 y 2x1 + 2x2 >= 1: la fase I termina con A2 en la base
+     * valiendo 0. Se cambia por otra columna antes de la fase II; si no, A2 podría crecer en la
+     * fase II y la "solución" no cumpliría la >=. Óptimo x = (0, 0.5), Z = 2.5.
+     */
+    @Test
+    void artificialEnCeroSaleAntesDeLaFaseII() {
+        SimplexRevisado.Resultado r = conOperadores(new double[]{1, 5},
+                new double[][]{{3, 2}, {2, 2}}, new double[]{1, 1}, false, "<=", ">=");
+        SimplexRevisado.Iteracion finFaseI = null;
+        for (SimplexRevisado.Iteracion it : r.iteraciones) {
+            if (it.fase == 1) {
+                finFaseI = it;
+            }
+        }
+        assertEquals(1, finFaseI.cambiosAlTerminarFaseI.length);
+        assertEquals(SimplexRevisado.TipoColumna.ARTIFICIAL, r.tipoColumna[finFaseI.cambiosAlTerminarFaseI[0][0]]);
+        assertEquals(2.5, r.z, TOL);
+        assertArrayEquals(new double[]{0, 0.5}, r.solucion, TOL);
+        for (int col : r.baseFinal) {
+            assertTrue(r.tipoColumna[col] != SimplexRevisado.TipoColumna.ARTIFICIAL);
+        }
+    }
 }

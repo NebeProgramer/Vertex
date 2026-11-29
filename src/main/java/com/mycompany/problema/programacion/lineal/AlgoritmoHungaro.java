@@ -6,6 +6,7 @@ package com.mycompany.problema.programacion.lineal;
 
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Font;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -29,9 +30,10 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
 
     private static final double EPS = 1e-9;
 
-    private static final Color COLOR_LINEA = new Color(255, 255, 170);   // amarillo: fila/columna cubierta por una línea
-    private static final Color COLOR_ASIGNADO = new Color(180, 255, 180); // verde: celda con valor 0
-    private static final Color COLOR_CAUSANTE = new Color(255, 176, 120); // naranja: número que se resta/suma esta iteración
+    private static final Color COLOR_LINEA = new Color(255, 255, 170);
+    private static final Color COLOR_ASIGNADO = new Color(200, 255, 200);
+    private static final Color COLOR_OPTIMO = new Color(40, 150, 70);
+    private static final Color COLOR_CAUSANTE = new Color(255, 176, 120);
 
     private int numInter = 1;
     private final List<double[][]> matricesPasos = new ArrayList<>();
@@ -57,7 +59,7 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
         Recursos.aplicarIcono(this);
         VentanaPrefs.aplicar(this);
         Recursos.instalarAyudaEnBarraTitulo(this, "Algoritmo Húngaro",
-                "<html><b>Colorimetría — Húngaro</b><br>&#128994; Verde: celdas con valor 0<br>&#128993; Amarillo: filas/columnas seleccionadas para cubrir los 0<br>&#128992; Naranja: número causante (se resta/suma)</html>",
+                "<html><b>Colorimetría — Húngaro</b><br>&#128994; Verde claro: ceros candidatos<br>&#128993; Amarillo: celdas no cero cubiertas por las líneas<br>&#128992; Naranja: mínimo no cubierto que se ajusta<br>&#127795; Verde bosque: asignación óptima final</html>",
                 Dualidad.teoria(VentanaAyudaAlgoritmo.TEORIA_HUNGARO, VentanaAyudaAlgoritmo.TEORIA_HUNGARO_DUAL));
         Recursos.envolverEnFondoAzul(this);
         Recursos.modernizarVentana(this);
@@ -65,9 +67,8 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
     }
 
     /**
-     * Pinta cada celda según auxMatActual: 2 = valor 0 (verde), 1 = fila/
-     * columna cubierta por una línea (amarillo), 3 = número que se resta/
-     * suma en esta iteración (naranja, el "número causante").
+     * Pinta cada celda según auxMatActual: 1 = cubierta, 2 = cero candidato,
+     * 3 = mínimo no cubierto, 4 = asignación óptima final.
      */
     private void instalarRendererColores(JTable tabla) {
         tabla.setDefaultRenderer(Object.class, new DefaultTableCellRenderer() {
@@ -76,17 +77,23 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
                 Component c = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
                 setHorizontalAlignment(CENTER);
                 Color fondo = Tema.campo();
-                if (auxMatActual != null && row < auxMatActual.length && column < auxMatActual[row].length) {
-                    switch (auxMatActual[row][column]) {
-                        case 3: fondo = COLOR_CAUSANTE; break;
-                        case 2: fondo = COLOR_ASIGNADO; break;
-                        case 1: fondo = COLOR_LINEA; break;
-                        default: fondo = Tema.campo();
-                    }
+                int marca = 0;
+                int columnaMatriz = column - 1;
+                if (auxMatActual != null && row < auxMatActual.length
+                        && columnaMatriz >= 0 && columnaMatriz < auxMatActual[row].length) {
+                    marca = auxMatActual[row][columnaMatriz];
+                }
+                switch (marca) {
+                    case 4: fondo = COLOR_OPTIMO; break;
+                    case 3: fondo = COLOR_CAUSANTE; break;
+                    case 2: fondo = COLOR_ASIGNADO; break;
+                    case 1: fondo = COLOR_LINEA; break;
+                    default: fondo = Tema.campo();
                 }
                 c.setBackground(fondo);
-                // los resaltados de la colorimetría son pastel: encima, texto oscuro también en modo oscuro
-                c.setForeground(fondo.equals(Tema.campo()) ? Tema.tinta() : Tema.textoSobreResaltado());
+                c.setForeground(fondo.equals(COLOR_OPTIMO) ? Color.WHITE
+                        : fondo.equals(Tema.campo()) ? Tema.tinta() : Tema.textoSobreResaltado());
+                c.setFont(table.getFont().deriveFont(marca == 4 ? Font.BOLD : Font.PLAIN));
                 return c;
             }
         });
@@ -364,7 +371,7 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
             }
             boolean[] colCubierta = colMarcada;
 
-            // aux: 0 normal, 1 = cubierta por una línea (amarillo), 2 = cero (verde)
+            // aux: 0 normal, 1 = cubierta, 2 = cero candidato, 3 = mínimo libre, 4 = asignación final
             int[][] aux = new int[n][n];
             for (int i = 0; i < n; i++) {
                 for (int j = 0; j < n; j++) {
@@ -387,20 +394,27 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
             if (menorNoCubierto == Double.MAX_VALUE) {
                 menorNoCubierto = 0;
             }
-            // 3 = número que se resta/suma esta iteración (naranja) — el "número causante"
+            // El mínimo no cubierto es el elemento causante del ajuste.
             if (asignados < n && minI != -1) {
                 aux[minI][minJ] = 3;
             }
+            if (asignados == n) {
+                for (int i = 0; i < n; i++) {
+                    aux[i][matchRow[i]] = 4;
+                }
+            }
 
             matricesPasos.add(cloneMatrix(Zmat));
-            nombresPasos.add("Tablero " + iteracion + " (líneas mínimas de cobertura, asignados " + asignados + "/" + n + ")");
+            String nombrePaso = asignados == n
+                    ? "Húngaro: asignación completa (" + asignados + "/" + n + ")"
+                    : "Húngaro: cubrir ceros (" + asignados + "/" + n + "), mínimo no cubierto=" + fmt(menorNoCubierto);
+            nombresPasos.add(nombrePaso);
             matricesAux.add(aux);
 
             if (asignados == n) {
                 return matchRow;
             }
 
-            int[][] auxAjuste = new int[n][n];
             for (int i = 0; i < n; i++) {
                 for (int j = 0; j < n; j++) {
                     if (!filaCubierta[i] && !colCubierta[j]) {
@@ -408,17 +422,11 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
                     } else if (filaCubierta[i] && colCubierta[j]) {
                         Zmat[i][j] += menorNoCubierto;
                     }
-                    if (Math.abs(Zmat[i][j]) <= EPS) {
-                        auxAjuste[i][j] = 2; // cero nuevo tras la resta/suma (verde)
-                    }
                 }
             }
 
             iteracion++;
             setInter(iteracion);
-            matricesPasos.add(cloneMatrix(Zmat));
-            nombresPasos.add("Ajuste de la iteración " + (iteracion - 1));
-            matricesAux.add(auxAjuste);
         }
     }
 
@@ -451,15 +459,17 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
         auxMatActual = auxMat;
 
         int columnas = mat[0].length;
-        String[] nombresColumnas = new String[columnas];
+        String[] nombresColumnas = new String[columnas + 1];
+        nombresColumnas[0] = "Origen";
         for (int j = 0; j < columnas; j++) {
-            nombresColumnas[j] = "Destino " + (j + 1);
+            nombresColumnas[j + 1] = "Destino " + (j + 1);
         }
 
-        Object[][] datos = new Object[mat.length][columnas];
+        Object[][] datos = new Object[mat.length][columnas + 1];
         for (int i = 0; i < mat.length; i++) {
+            datos[i][0] = "Origen " + (i + 1);
             for (int j = 0; j < columnas; j++) {
-                datos[i][j] = fmt(mat[i][j]);
+                datos[i][j + 1] = fmt(mat[i][j]);
             }
         }
 

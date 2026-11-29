@@ -26,11 +26,26 @@ public class MetodoGrafico extends javax.swing.JFrame implements MetodoPL {
     /** Nombres a mostrar (xij originales); identidad = x1, x2, como siempre. */
     private com.mycompany.problema.programacion.lineal.parser.MapeoVariables mapeo
             = com.mycompany.problema.programacion.lineal.parser.MapeoVariables.identidad();
+    private PresentacionProblema presentacion = new PresentacionProblema(
+            com.mycompany.problema.programacion.lineal.parser.EtiquetasProblema.vacias(),
+            com.mycompany.problema.programacion.lineal.parser.MapeoVariables.identidad(), new String[0]);
 
     @Override
     public void setNombresVariables(com.mycompany.problema.programacion.lineal.parser.MapeoVariables mapeo) {
         this.mapeo = mapeo;
         grafico.setNombresEjes(mapeo.nombreDe(1), mapeo.nombreDe(2));
+    }
+
+    @Override
+    public void setPresentacionProblema(PresentacionProblema presentacion) {
+        this.presentacion = presentacion;
+        grafico.setNombresEjes(
+                presentacion.nombreVariable(mapeo.nombreDe(1)),
+                presentacion.nombreVariable(mapeo.nombreDe(2)));
+        grafico.setIdentificadoresTecnicos(
+                presentacion.tooltipsVariables().get(presentacion.nombreVariable(mapeo.nombreDe(1))),
+                presentacion.tooltipsVariables().get(presentacion.nombreVariable(mapeo.nombreDe(2))));
+        this.presentacion.instalarTooltip(txtResultado);
     }
 
     @Override
@@ -144,7 +159,9 @@ public class MetodoGrafico extends javax.swing.JFrame implements MetodoPL {
 
         if (Z.length != 2) {
             grafico.limpiar();
-            txtResultado.setText("El método gráfico solo aplica a problemas con 2 variables (" + mapeo.nombreDe(1) + ", " + mapeo.nombreDe(2) + ")."); // x1, x2 (y1, y2 en el dual)
+            txtResultado.setText("El método gráfico solo aplica a problemas con 2 variables ("
+                    + presentacion.nombreVariable(mapeo.nombreDe(1)) + ", "
+                    + presentacion.nombreVariable(mapeo.nombreDe(2)) + ").");
             return;
         }
 
@@ -351,8 +368,8 @@ public class MetodoGrafico extends javax.swing.JFrame implements MetodoPL {
             List<double[]> poligono = ordenarPoligono(puntosValidos);
             grafico.mostrarResultado(Rmat, poligono, puntosFactibles, mejorPunto, mejorZ, true);
 
-            txtResultado.setText("Solución óptima:   \n" + mapeo.nombreDe(1) + " = " + FormatoNumero.fmt(mejorPunto[0])
-                    + "    \n" + mapeo.nombreDe(2) + " = " + FormatoNumero.fmt(mejorPunto[1])
+            txtResultado.setText("Solución óptima:   \n" + presentacion.nombreVariable(mapeo.nombreDe(1)) + " = " + FormatoNumero.fmt(mejorPunto[0])
+                    + "    \n" + presentacion.nombreVariable(mapeo.nombreDe(2)) + " = " + FormatoNumero.fmt(mejorPunto[1])
                     + "    \nZ = " + FormatoNumero.fmt(mejorZ));
 
         } else {
