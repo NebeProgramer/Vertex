@@ -127,6 +127,82 @@ public final class Recursos {
         }
     }
 
+    // ---- accesibilidad: tamaño de la letra del resumen de cada paso ----
+    private static final String PREF_TAMANO_RESUMEN = "tamanoResumen";
+    static final int TAMANO_RESUMEN_NORMAL = 13;
+    static final int TAMANO_RESUMEN_MIN = 10;
+    static final int TAMANO_RESUMEN_MAX = 32;
+
+    /** Tamaño de letra del resumen elegido por el usuario (13 si nunca lo cambió). */
+    static int tamanoResumen() {
+        int guardado = java.util.prefs.Preferences.userNodeForPackage(Recursos.class)
+                .getInt(PREF_TAMANO_RESUMEN, TAMANO_RESUMEN_NORMAL);
+        return Math.max(TAMANO_RESUMEN_MIN, Math.min(TAMANO_RESUMEN_MAX, guardado));
+    }
+
+    /**
+     * Zoom del cuadro de resumen (solución, Z, factible, óptimo), para leerlo
+     * mejor: Ctrl + rueda del mouse, o Ctrl + "+", Ctrl + "−" y Ctrl + 0 para
+     * volver al tamaño normal. El tamaño se recuerda para las próximas
+     * ventanas y sesiones. Sin Ctrl, la rueda sigue desplazando el texto.
+     */
+    static void instalarZoomResumen(javax.swing.JTextArea area) {
+        if (Boolean.TRUE.equals(area.getClientProperty("vertex.zoomResumen"))) {
+            return;
+        }
+        area.putClientProperty("vertex.zoomResumen", true);
+        area.addMouseWheelListener(e -> {
+            if (e.isControlDown()) {
+                cambiarTamanoResumen(area, tamanoActual(area) + (e.getWheelRotation() < 0 ? 1 : -1));
+                e.consume();
+                return;
+            }
+            // un listener propio de la rueda corta el desplazamiento del JScrollPane: se lo devuelve
+            java.awt.Container scroll = javax.swing.SwingUtilities.getAncestorOfClass(javax.swing.JScrollPane.class, area);
+            if (scroll != null) {
+                scroll.dispatchEvent(javax.swing.SwingUtilities.convertMouseEvent(area, e, scroll));
+            }
+        });
+        javax.swing.InputMap teclas = area.getInputMap(javax.swing.JComponent.WHEN_FOCUSED);
+        javax.swing.ActionMap acciones = area.getActionMap();
+        int ctrl = java.awt.event.InputEvent.CTRL_DOWN_MASK;
+        for (int tecla : new int[]{java.awt.event.KeyEvent.VK_PLUS, java.awt.event.KeyEvent.VK_EQUALS, java.awt.event.KeyEvent.VK_ADD}) {
+            teclas.put(javax.swing.KeyStroke.getKeyStroke(tecla, ctrl), "vertex.agrandarResumen");
+        }
+        for (int tecla : new int[]{java.awt.event.KeyEvent.VK_MINUS, java.awt.event.KeyEvent.VK_SUBTRACT}) {
+            teclas.put(javax.swing.KeyStroke.getKeyStroke(tecla, ctrl), "vertex.achicarResumen");
+        }
+        for (int tecla : new int[]{java.awt.event.KeyEvent.VK_0, java.awt.event.KeyEvent.VK_NUMPAD0}) {
+            teclas.put(javax.swing.KeyStroke.getKeyStroke(tecla, ctrl), "vertex.resumenNormal");
+        }
+        acciones.put("vertex.agrandarResumen", accion(() -> cambiarTamanoResumen(area, tamanoActual(area) + 1)));
+        acciones.put("vertex.achicarResumen", accion(() -> cambiarTamanoResumen(area, tamanoActual(area) - 1)));
+        acciones.put("vertex.resumenNormal", accion(() -> cambiarTamanoResumen(area, TAMANO_RESUMEN_NORMAL)));
+    }
+
+    private static int tamanoActual(javax.swing.JTextArea area) {
+        return area.getFont().getSize();
+    }
+
+    /** Cambia el tamaño (entre 10 y 32) y lo guarda para las próximas ventanas. */
+    static void cambiarTamanoResumen(javax.swing.JTextArea area, int tamano) {
+        int nuevo = Math.max(TAMANO_RESUMEN_MIN, Math.min(TAMANO_RESUMEN_MAX, tamano));
+        if (nuevo == tamanoActual(area)) {
+            return;
+        }
+        area.setFont(area.getFont().deriveFont((float) nuevo)); // deriveFont conserva el respaldo del ∃
+        java.util.prefs.Preferences.userNodeForPackage(Recursos.class).putInt(PREF_TAMANO_RESUMEN, nuevo);
+    }
+
+    private static javax.swing.Action accion(Runnable r) {
+        return new javax.swing.AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                r.run();
+            }
+        };
+    }
+
     /** Símbolos que usan los textos "Factible / Óptimo" de los tableros. */
     private static final String SIMBOLOS = "∃≤≥";
 
@@ -297,10 +373,11 @@ public final class Recursos {
                 ((javax.swing.JScrollPane) c).getViewport().setBackground(Tema.campo());
             } else if (c instanceof javax.swing.JTextArea) {
                 javax.swing.JTextArea ta = (javax.swing.JTextArea) c;
-                // con respaldo para el ∃ de los textos "Factible / Óptimo"
-                ta.setFont(fuenteConSimbolos(new java.awt.Font("Consolas", java.awt.Font.PLAIN, 13)));
+                // con respaldo para el ∃ de los textos "Factible / Óptimo", en el tamaño que eligió el usuario
+                ta.setFont(fuenteConSimbolos(new java.awt.Font("Consolas", java.awt.Font.PLAIN, tamanoResumen())));
                 ta.setBackground(Tema.campo());
                 ta.setForeground(Tema.tinta());
+                instalarZoomResumen(ta);
             }
             if (c instanceof java.awt.Container) {
                 modernizarVentana((java.awt.Container) c);

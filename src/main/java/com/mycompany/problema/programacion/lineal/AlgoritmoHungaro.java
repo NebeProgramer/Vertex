@@ -480,6 +480,7 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
             }
         };
         TablaTablero.setModel(modelo);
+        AjusteColumnas.ajustar(TablaTablero);
 
         String textoPaso = "Tabla " + (idx + 1) + " de " + matricesPasos.size() + (titulo != null ? "  —  " + titulo : "");
         lblPaso.setText("<html><div style='text-align:center;width:350px'>" + textoPaso + "</div></html>");

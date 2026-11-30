@@ -137,21 +137,95 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
                 Component c = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
                 setHorizontalAlignment(CENTER);
                 Color fondo = Tema.campo();
+                boolean rotulo = false;
                 if (auxMatActual != null && row < auxMatActual.length && column < auxMatActual[row].length) {
                     switch (auxMatActual[row][column]) {
                         case 2: fondo = COLOR_ENTRA; break;
                         case 3: fondo = COLOR_MAS; break;
                         case 4: fondo = COLOR_MENOS; break;
                         case 1: fondo = COLOR_CAMBIO; break;
+                        case RESALTE_ROTULO: fondo = Tema.encabezadoTabla(); rotulo = true; break;
                         default: fondo = Tema.campo();
                     }
                 }
                 c.setBackground(fondo);
+                c.setFont(table.getFont().deriveFont(rotulo ? java.awt.Font.BOLD : java.awt.Font.PLAIN));
                 // los resaltados de la colorimetría son pastel: encima, texto oscuro también en modo oscuro
-                c.setForeground(fondo.equals(Tema.campo()) ? Tema.tinta() : Tema.textoSobreResaltado());
+                c.setForeground(fondo.equals(Tema.campo()) || rotulo ? Tema.tinta() : Tema.textoSobreResaltado());
                 return c;
             }
         });
+    }
+
+    /** auxMatActual: rótulo de fila o fila de resumen (oferta, demanda, penalizaciones, potenciales). */
+    private static final int RESALTE_ROTULO = 5;
+
+    /**
+     * Alto de cada fila según sus líneas (rutas: c y x, más Δ en MODI; filas de
+     * resumen: una sola) y ancho de cada columna según su encabezado y su
+     * contenido, para que nada quede cortado ni con espacio de sobra. Si la
+     * tabla no entra en el ancho visible, aparece el scroll horizontal en vez
+     * de apretar las columnas.
+     */
+    private void ajustarTamanos(int filasRutas, int filasTabla, boolean conDelta) {
+        JTable t = TablaTransporte;
+        java.awt.FontMetrics fm = t.getFontMetrics(t.getFont());
+        int linea = fm.getHeight();
+        for (int i = 0; i < filasTabla; i++) {
+            int lineas = i < filasRutas ? (conDelta ? 3 : 2) : 1;
+            t.setRowHeight(i, lineas * linea + 14);
+        }
+        anchoTabla = AjusteColumnas.ajustar(t);
+    }
+
+    /** Ancho natural de la tabla del paso actual (suma de sus columnas). */
+    private int anchoTabla;
+
+    /**
+     * Agranda la ventana para que la tabla entre sin scroll (nunca la achica:
+     * respeta el tamaño que el usuario dejó guardado) y sin pasarse de la
+     * pantalla. Recibe el tamaño de la tabla más grande de todos los pasos.
+     * Se hace en varias vueltas porque el alto extra se reparte entre la tabla
+     * y el cuadro de resultado.
+     */
+    private void agrandarParaLaTabla(int anchoNecesario, int altoNecesario) {
+        if (getWidth() == 0 || getHeight() == 0) {
+            setSize(getPreferredSize()); // todavía sin tamaño (ni guardado ni pack)
+        }
+        if (!isDisplayable()) {
+            addNotify(); // sin mostrarla: así el layout ya conoce los bordes de la ventana (lo mismo que hace pack)
+        }
+        java.awt.Rectangle pantalla = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        for (int vuelta = 0; vuelta < 4; vuelta++) {
+            validate();
+            java.awt.Dimension visible = jScrollPane1.getViewport().getSize();
+            int faltaAncho = anchoNecesario + 4 - visible.width;
+            int faltaAlto = altoNecesario + 4 - visible.height;
+            if (faltaAncho <= 0 && faltaAlto <= 0) {
+                break;
+            }
+            int ancho = Math.min(pantalla.width, getWidth() + Math.max(faltaAncho, 0));
+            int alto = Math.min(pantalla.height, getHeight() + Math.max(faltaAlto, 0));
+            if (ancho == getWidth() && alto == getHeight()) {
+                break; // ya está en el borde de la pantalla: el resto, con scroll
+            }
+            setSize(ancho, alto);
+        }
+        if (getX() + getWidth() > pantalla.x + pantalla.width || getY() + getHeight() > pantalla.y + pantalla.height) {
+            setLocation(Math.max(pantalla.x, Math.min(getX(), pantalla.x + pantalla.width - getWidth())),
+                    Math.max(pantalla.y, Math.min(getY(), pantalla.y + pantalla.height - getHeight())));
+        }
+        validate();
+        AjusteColumnas.actualizarModo(TablaTransporte);
+    }
+
+    /** Alto de la tabla del paso actual: encabezado más todas sus filas. */
+    private int altoTabla() {
+        int alto = TablaTransporte.getTableHeader().getPreferredSize().height;
+        for (int i = 0; i < TablaTransporte.getRowCount(); i++) {
+            alto += TablaTransporte.getRowHeight(i);
+        }
+        return alto;
     }
 
     @SuppressWarnings("unchecked")
@@ -488,6 +562,16 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         }
         resultadoTexto = sb.toString();
 
+        // la ventana se dimensiona con la tabla más grande de todos los pasos: los de Vogel son más
+        // anchos (oferta restante y penalización) y los de MODI más altos (Δ y potenciales)
+        int anchoNecesario = 0;
+        int altoNecesario = 0;
+        for (int k = 0; k < pasosAsigna.size(); k++) {
+            mostrarPaso(k);
+            anchoNecesario = Math.max(anchoNecesario, anchoTabla);
+            altoNecesario = Math.max(altoNecesario, altoTabla());
+        }
+        agrandarParaLaTabla(anchoNecesario, altoNecesario);
         mostrarPaso(0);
     }
 
@@ -906,59 +990,70 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         DatosPaso datosPaso = datosPasos.get(idx);
         boolean esPasoVogel = datosPaso != null && datosPaso.penalizacionFilas != null;
 
-        int columnasTabla = columnasF + 4;
+        // Solo las columnas y filas de resumen que este paso usa: Vogel lleva penalizaciones,
+        // MODI lleva potenciales uᵢ y vⱼ. Antes había siempre las cuatro y quedaban huecos vacíos.
+        boolean conU = datosPaso != null && datosPaso.u != null;
+        boolean conV = datosPaso != null && datosPaso.v != null;
+        boolean conPenaFila = datosPaso != null && datosPaso.penalizacionFilas != null;
+        boolean conPenaColumna = datosPaso != null && datosPaso.penalizacionColumnas != null;
+
+        int colOferta = columnasF + 1;
+        int colExtra = conPenaFila || conU ? columnasF + 2 : -1; // penalización de fila (Vogel) o uᵢ (MODI)
+        int columnasTabla = colExtra >= 0 ? columnasF + 3 : columnasF + 2;
         String[] columnas = new String[columnasTabla];
         columnas[0] = "Origen";
         for (int j = 0; j < columnasF; j++) {
             columnas[j + 1] = nombresColumnas[j];
         }
-        columnas[columnasF + 1] = esPasoVogel ? "Oferta restante" : "Oferta";
-        columnas[columnasF + 2] = esPasoVogel
-                ? "Penalización" : "";
-        columnas[columnasF + 3] = datosPaso != null && datosPaso.u != null
-                ? "uᵢ" : "";
-
-        Object[][] datos = new Object[filasF + 2][columnasTabla];
-        for (int i = 0; i < filasF; i++) {
-            datos[i][0] = nombresFilas[i];
-            for (int j = 0; j < columnasF; j++) {
-                double val = Asigna[i][j];
-                datos[i][j + 1] = construirCeldaTransporte(i, j, val, datosPaso);
-            }
-            double oferta = esPasoVogel
-                    ? datosPaso.ofertaRestante[i] : ofertaObjetivo[i];
-            datos[i][columnasF + 1] = fmt(oferta);
-            if (datosPaso != null && datosPaso.penalizacionFilas != null
-                    && !Double.isNaN(datosPaso.penalizacionFilas[i])) {
-                datos[i][columnasF + 2] = fmt(datosPaso.penalizacionFilas[i]);
-            }
-            if (datosPaso != null && datosPaso.u != null && datosPaso.u[i] != null) {
-                datos[i][columnasF + 3] = fmt(datosPaso.u[i]);
-            }
+        columnas[colOferta] = esPasoVogel ? "Oferta restante" : "Oferta";
+        if (colExtra >= 0) {
+            columnas[colExtra] = conPenaFila ? "Penalización" : "uᵢ";
         }
 
         int filaDemanda = filasF;
+        int filaExtra = conPenaColumna || conV ? filasF + 1 : -1; // penalización de columna (Vogel) o vⱼ (MODI)
+        int filasTabla = filaExtra >= 0 ? filasF + 2 : filasF + 1;
+        Object[][] datos = new Object[filasTabla][columnasTabla];
+        for (int i = 0; i < filasF; i++) {
+            datos[i][0] = nombresFilas[i];
+            for (int j = 0; j < columnasF; j++) {
+                datos[i][j + 1] = construirCeldaTransporte(i, j, Asigna[i][j], datosPaso);
+            }
+            double oferta = esPasoVogel ? datosPaso.ofertaRestante[i] : ofertaObjetivo[i];
+            datos[i][colOferta] = fmt(oferta);
+            if (conPenaFila && !Double.isNaN(datosPaso.penalizacionFilas[i])) {
+                datos[i][colExtra] = fmt(datosPaso.penalizacionFilas[i]);
+            } else if (conU && datosPaso.u[i] != null) {
+                datos[i][colExtra] = fmt(datosPaso.u[i]);
+            }
+        }
+
         datos[filaDemanda][0] = esPasoVogel ? "Demanda restante" : "Demanda";
         for (int j = 0; j < columnasF; j++) {
-            double demanda = esPasoVogel
-                    ? datosPaso.demandaRestante[j] : demandaObjetivo[j];
-            String celda = "d=" + fmt(demanda);
-            if (datosPaso != null && datosPaso.v != null && datosPaso.v[j] != null) {
-                celda += "<br>v=" + fmt(datosPaso.v[j]);
-            }
-            datos[filaDemanda][j + 1] = "<html><center>" + celda + "</center></html>";
+            double demanda = esPasoVogel ? datosPaso.demandaRestante[j] : demandaObjetivo[j];
+            datos[filaDemanda][j + 1] = fmt(demanda);
         }
-        int filaPenalizacion = filasF + 1;
-        if (datosPaso != null && datosPaso.penalizacionColumnas != null) {
-            datos[filaPenalizacion][0] = "Penalización columna";
+        if (filaExtra >= 0) {
+            datos[filaExtra][0] = conPenaColumna ? "Penalización" : "vⱼ";
             for (int j = 0; j < columnasF; j++) {
-                if (!Double.isNaN(datosPaso.penalizacionColumnas[j])) {
-                    datos[filaPenalizacion][j + 1] = fmt(datosPaso.penalizacionColumnas[j]);
+                if (conPenaColumna && !Double.isNaN(datosPaso.penalizacionColumnas[j])) {
+                    datos[filaExtra][j + 1] = fmt(datosPaso.penalizacionColumnas[j]);
+                } else if (conV && datosPaso.v[j] != null) {
+                    datos[filaExtra][j + 1] = fmt(datosPaso.v[j]);
                 }
             }
         }
 
-        int[][] aux = new int[filasF + 2][columnasTabla];
+        int[][] aux = new int[filasTabla][columnasTabla];
+        // rótulos (columna Origen y filas de resumen): con color de encabezado, como en los demás tableros
+        for (int i = 0; i < filasTabla; i++) {
+            aux[i][0] = RESALTE_ROTULO;
+        }
+        for (int i = filasF; i < filasTabla; i++) {
+            for (int j = 0; j < columnasTabla; j++) {
+                aux[i][j] = RESALTE_ROTULO;
+            }
+        }
         int[][] resaltadoPaso = pasoResaltado.get(idx);
         if (resaltadoPaso != null) {
             for (int i = 0; i < filasF; i++) {
@@ -985,7 +1080,7 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
             }
         };
         TablaTransporte.setModel(model);
-        TablaTransporte.setRowHeight(54);
+        ajustarTamanos(filasF, filasTabla, conU || datosPaso != null && datosPaso.costosReducidos != null);
 
         String info = pasoInfo.get(idx);
         lblPaso.setText("Tabla " + (idx + 1) + " de " + pasosAsigna.size() + (info != null ? "  —  " + info : ""));

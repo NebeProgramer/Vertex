@@ -364,6 +364,7 @@ public class MetodoNumerico extends javax.swing.JFrame implements MetodoPL {
         };
         TablaSoluciones.setModel(model);
         presentacion.instalarTooltips(TablaSoluciones);
+        AjusteColumnas.ajustar(TablaSoluciones); // sin cortar nombres largos ni "¿Fact.?" / "Punto"
 
         if (filaOptima == -1) {
             resultadoTexto = "No se encontró ninguna solución básica factible: el problema no tiene solución.";

@@ -174,6 +174,8 @@ public final class TableroVista {
         }
         tabla.setRowHeight(26);
         tabla.getTableHeader().setReorderingAllowed(false);
+        // cada columna con el ancho de su encabezado o su celda más ancha (nombres personalizados incluidos)
+        AjusteColumnas.ajustar(tabla);
         tabla.repaint();
     }
 

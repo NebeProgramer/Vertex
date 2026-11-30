@@ -512,12 +512,18 @@ public class MetodoSimplexRevisado extends javax.swing.JFrame implements MetodoP
                 return comp;
             }
         });
-        // matriz chica: ancho fijo por columna
-        int ancho = 64 * encabezado.length;
-        t.setPreferredScrollableViewportSize(new Dimension(ancho, t.getRowHeight() * M.length));
+        // matriz chica: cada columna con el ancho de su encabezado (antes 64 fijos cortaban
+        // "A1 · Artificial" o los nombres personalizados), al menos 64 para los números
+        int ancho = AjusteColumnas.ajustar(t);
         for (int j = 0; j < encabezado.length; j++) {
-            t.getColumnModel().getColumn(j).setPreferredWidth(64);
+            javax.swing.table.TableColumn columna = t.getColumnModel().getColumn(j);
+            if (columna.getPreferredWidth() < 64) {
+                ancho += 64 - columna.getPreferredWidth();
+                columna.setMinWidth(64);
+                columna.setPreferredWidth(64);
+            }
         }
+        t.setPreferredScrollableViewportSize(new Dimension(ancho, t.getRowHeight() * M.length));
         t.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         t.getTableHeader().setPreferredSize(new Dimension(ancho, 26));
     }

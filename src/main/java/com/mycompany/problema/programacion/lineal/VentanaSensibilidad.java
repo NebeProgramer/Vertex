@@ -202,9 +202,13 @@ public class VentanaSensibilidad extends JDialog {
         JScrollPane sp = new JScrollPane(t);
         sp.setBorder(BorderFactory.createLineBorder(Tema.borde()));
         sp.getViewport().setBackground(Tema.campo());
-        // ancho mínimo: GridBag la estira al ancho de la ventana (sin barra horizontal)
-        sp.setPreferredSize(new Dimension(200, 38 + 28 * Math.max(1, filas.length)));
-        sp.setMinimumSize(new Dimension(200, 38 + 28 * Math.max(1, filas.length))); // nunca aplastada a una fila
+        // columnas con el ancho de su contenido (nombres personalizados incluidos): GridBag la estira
+        // al ancho de la ventana y, si aun así no entra, aparece la barra horizontal en vez de cortarlas
+        int anchoNatural = AjusteColumnas.ajustar(t);
+        int barra = anchoNatural > 960 ? sp.getHorizontalScrollBar().getPreferredSize().height : 0; // ventana de 1040
+        int alto = 38 + 28 * Math.max(1, filas.length) + barra;
+        sp.setPreferredSize(new Dimension(200, alto));
+        sp.setMinimumSize(new Dimension(200, alto)); // nunca aplastada a una fila
         return sp;
     }
 

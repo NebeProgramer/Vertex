@@ -43,6 +43,7 @@ El historial completo de cambios, versión por versión, está en las [Releases]
 - Ayuda de formulación: el botón **(?)** de la barra de título de la ventana principal explica cómo plantear un problema (variables, función objetivo, restricciones y no negatividad), su modelo matemático y matricial, y cómo escribirlo en Vertex.
 - Análisis de sensibilidad (Simplex, Simplex Revisado, Big M y Simplex Dual): precios sombra, holguras, costos reducidos y rangos de los coeficientes y de los lados derechos.
 - Modo oscuro, con el interruptor ☀️ | 🌙 de la barra de título de la ventana principal; Vertex recuerda tu elección.
+- Accesibilidad: en el resumen de cada paso, **Ctrl + rueda del mouse** (o Ctrl + `+` / `−`, y Ctrl + 0 para volver) amplía o reduce la letra; Vertex recuerda el tamaño.
 - Gráfica de las restricciones, región factible y solución óptima cuando el problema tiene dos variables, con todos los puntos de intersección factibles marcados y un cuadro flotante con sus valores al pasar el mouse sobre ellos.
 - Formato visual de subíndices para variables como `x1`, `x2` o `x11`.
 - Interfaz moderna con tema personalizado (FlatLaf), incluyendo un menú de historial deslizante.
@@ -294,6 +295,7 @@ src/
 │   │   │   ├── MetodoSimplex.java
 │   │   │   ├── MetodoSimplexRevisado.java
 │   │   │   ├── TableroVista.java
+│   │   │   ├── AjusteColumnas.java
 │   │   │   ├── VentanaSensibilidad.java
 │   │   │   ├── VentanaAyudaAlgoritmo.java
 │   │   │   ├── GraficoPanel.java
