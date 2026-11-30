@@ -22,7 +22,9 @@ También puedes buscar el instalador o el `.zip` de cualquier versión anterior 
 
 ## Novedades
 
-La versión actual es **2.3.0**: incluye la **personalización de nombres** de variables y restricciones, etiquetas compactas y con ayuda contextual para las variables auxiliares, y mejoras en la escritura de fórmulas y en la transformación al dual. También conserva las funciones de la 2.2.0: dualidad, Simplex Dual, costos decimales en asignación y transporte y mensajes claros para los casos especiales. Además, el **Simplex Revisado** resuelve ahora `>=`, `=` y lados derechos negativos en **dos fases**.
+La versión actual es **2.3.3**, de mantenimiento: la tabla del **Numérico** recupera su colorimetría, el **Húngaro** marca en naranja el número que se resta en la reducción por filas y por columnas (con un margen *Restado*), y la tabla de **Costos Duales** enmarca las rutas con sus márgenes. Las 2.3.1 y 2.3.2 corrigieron Costos Duales con bases degeneradas, ajustaron todas las tablas para que los nombres largos no se corten y agregaron el **zoom del resumen** (Ctrl + rueda).
+
+La **2.3.0** trajo la **personalización de nombres** de variables y restricciones, etiquetas compactas y con ayuda contextual para las variables auxiliares, y mejoras en la escritura de fórmulas y en la transformación al dual. También conserva las funciones de la 2.2.0: dualidad, Simplex Dual, costos decimales en asignación y transporte y mensajes claros para los casos especiales. Además, el **Simplex Revisado** resuelve ahora `>=`, `=` y lados derechos negativos en **dos fases**.
 
 La **2.0.2** permitió llamar a las variables como quieras: puedes llamar a las variables como quieras (`x10` y `x20`, `x3` y `x15`, `x11`...`x23`, o 10 o más variables) y Simplex, Big M, Simplex Dual, Gráfico y Numérico las resuelven mostrando tus nombres. El selector de algoritmos ahora decide qué métodos ofrecer según la estructura del problema y explica por qué un método no aplica. Ver [Formato de entrada](#formato-de-entrada).
 
@@ -75,7 +77,7 @@ A continuación se especifica una tabla con los colores usados y su significado 
 
 | Color | Muestra | Método / Uso Unificado | RGB | HEX |
 | :--- | :---: | :--- | :--- | :--- |
-| **Naranja** | `🟧` | **Pivote o elemento causante**. Celda pivote exacta (Simplex, Simplex Revisado, Big M y Simplex Dual), mínimo no cubierto que se ajusta (Húngaro) y celda que entra a la base (Costos Duales). | `255, 176, 120` | `#FFB078` |
+| **Naranja** | `🟧` | **Pivote o elemento causante**. Celda pivote exacta (Simplex, Simplex Revisado, Big M y Simplex Dual), número que se resta (Húngaro: el mínimo de cada fila o columna en la reducción y el mínimo no cubierto en el ajuste) y celda que entra a la base (Costos Duales). | `255, 176, 120` | `#FFB078` |
 | **Verde Bosque** | `🟩` | **Resultado o asignación óptima**. Punto óptimo (Gráfico), celda factible y óptima (Numérico) y asignación final (Húngaro). | `40, 150, 70` | `#289646` |
 | **Verde Lima** | `🟢` | **Factible pero no óptimo**. Puntos intermedios (Gráfico) y celdas válidas que no alcanzan el óptimo (Numérico). | `200, 230, 110` | `#C8E66E` |
 | **Verde Claro** | `💚` | **Cambio de estado o celda clave**. Celdas que cambiaron de valor respecto al tablero anterior (Simplex, Simplex Revisado, Big M, Simplex Dual), celdas que suman θ (Costos Duales) y ceros candidatos a asignación (Húngaro). | `200, 255, 200` | `#C8FFC8` |

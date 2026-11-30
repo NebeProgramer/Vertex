@@ -157,8 +157,17 @@ public final class PresentacionProblema {
         });
     }
 
+    /**
+     * Tooltips con el identificador interno en las celdas que muestran un
+     * nombre personalizado. Envuelve el renderer que ya tiene la tabla (no lo
+     * reemplaza): si no, se perdían los colores del Numérico (n_000034).
+     */
     public void instalarTooltips(JTable tabla) {
-        tabla.setDefaultRenderer(Object.class, new RendererTooltips(tooltipsTablero));
+        javax.swing.table.TableCellRenderer actual = tabla.getDefaultRenderer(Object.class);
+        if (actual instanceof RendererTooltips) {
+            actual = ((RendererTooltips) actual).base; // sin apilar envoltorios si se llama otra vez
+        }
+        tabla.setDefaultRenderer(Object.class, new RendererTooltips(actual, tooltipsTablero));
         instalarTooltipsEncabezados(tabla);
     }
 
@@ -177,21 +186,26 @@ public final class PresentacionProblema {
         });
     }
 
-    private static final class RendererTooltips extends javax.swing.table.DefaultTableCellRenderer {
+    /** Agrega el tooltip al componente que arma el renderer original (colores, alineación, etc.). */
+    private static final class RendererTooltips implements javax.swing.table.TableCellRenderer {
 
+        private final javax.swing.table.TableCellRenderer base;
         private final Map<String, String> tooltips;
 
-        RendererTooltips(Map<String, String> tooltips) {
+        RendererTooltips(javax.swing.table.TableCellRenderer base, Map<String, String> tooltips) {
+            this.base = base;
             this.tooltips = tooltips;
-            setHorizontalAlignment(CENTER);
         }
 
         @Override
         public java.awt.Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
                 boolean focus, int row, int column) {
-            java.awt.Component component = super.getTableCellRendererComponent(
+            java.awt.Component component = base.getTableCellRendererComponent(
                     table, value, selected, focus, row, column);
-            setToolTipText(value == null ? null : tooltips.get(value.toString()));
+            if (component instanceof javax.swing.JComponent) {
+                ((javax.swing.JComponent) component).setToolTipText(
+                        value == null ? null : tooltips.get(value.toString()));
+            }
             return component;
         }
     }

@@ -55,4 +55,32 @@ class PresentacionProblemaTest {
         assertEquals("s1 · Sobrante", presentacion.nombreAuxiliar("s", 1, 0));
         assertEquals("R1", presentacion.nombreRestriccion(0));
     }
+
+    /**
+     * n_000034: instalarTooltips reemplazaba el renderer de la tabla y el Numérico perdía su
+     * colorimetría (óptima, factible, no factible). Ahora lo envuelve: colores y tooltip a la vez.
+     */
+    @Test
+    void losTooltipsConservanLosColoresDeLaTabla() {
+        java.awt.Color verde = new java.awt.Color(40, 150, 70);
+        javax.swing.JTable tabla = new javax.swing.JTable(new Object[][]{{"Mesas", "5"}}, new Object[]{"Variable", "Valor"});
+        tabla.setDefaultRenderer(Object.class, new javax.swing.table.DefaultTableCellRenderer() {
+            @Override
+            public java.awt.Component getTableCellRendererComponent(javax.swing.JTable t, Object v, boolean s,
+                    boolean f, int fila, int col) {
+                java.awt.Component c = super.getTableCellRendererComponent(t, v, s, f, fila, col);
+                c.setBackground(verde);
+                return c;
+            }
+        });
+        PresentacionProblema presentacion = new PresentacionProblema(
+                EtiquetasProblema.crear(Map.of("x1", "Mesas"), Map.of()), MapeoVariables.identidad(),
+                new String[]{"x1 <= 5"});
+        presentacion.instalarTooltips(tabla);
+        presentacion.instalarTooltips(tabla); // dos veces: no apila envoltorios ni rompe nada
+
+        javax.swing.JComponent celda = (javax.swing.JComponent) tabla.prepareRenderer(tabla.getCellRenderer(0, 0), 0, 0);
+        assertEquals(verde, celda.getBackground());
+        assertEquals("Identificador interno: x1", celda.getToolTipText());
+    }
 }

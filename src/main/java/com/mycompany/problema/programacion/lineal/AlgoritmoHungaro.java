@@ -39,6 +39,12 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
     private final List<double[][]> matricesPasos = new ArrayList<>();
     private final List<String> nombresPasos = new ArrayList<>();
     private final List<int[][]> matricesAux = new ArrayList<>();
+    /** Pasos de reducción: valor restado a cada fila / columna, por índice de paso (margen "Restado"). */
+    private final java.util.Map<Integer, double[]> restadoPorFila = new java.util.HashMap<>();
+    private final java.util.Map<Integer, double[]> restadoPorColumna = new java.util.HashMap<>();
+    /** Tamaño de la matriz del paso mostrado: lo que queda fuera es margen (pintado como encabezado). */
+    private int filasMatrizActual;
+    private int columnasMatrizActual;
 
     private int pasoActual = 0;
     private String resultadoTexto;
@@ -59,7 +65,7 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
         Recursos.aplicarIcono(this);
         VentanaPrefs.aplicar(this);
         Recursos.instalarAyudaEnBarraTitulo(this, "Algoritmo Húngaro",
-                "<html><b>Colorimetría — Húngaro</b><br>&#128994; Verde claro: ceros candidatos<br>&#128993; Amarillo: celdas no cero cubiertas por las líneas<br>&#128992; Naranja: mínimo no cubierto que se ajusta<br>&#127795; Verde bosque: asignación óptima final</html>",
+                "<html><b>Colorimetría — Húngaro</b><br>&#128994; Verde claro: ceros candidatos<br>&#128993; Amarillo: celdas no cero cubiertas por las líneas<br>&#128992; Naranja: número que se resta (mínimo de la fila o columna en la reducción; mínimo no cubierto en el ajuste)<br>&#127795; Verde bosque: asignación óptima final</html>",
                 Dualidad.teoria(VentanaAyudaAlgoritmo.TEORIA_HUNGARO, VentanaAyudaAlgoritmo.TEORIA_HUNGARO_DUAL));
         Recursos.envolverEnFondoAzul(this);
         Recursos.modernizarVentana(this);
@@ -90,10 +96,15 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
                     case 1: fondo = COLOR_LINEA; break;
                     default: fondo = Tema.campo();
                 }
+                // margen "Restado" de los pasos de reducción: con color de encabezado, como en Costos Duales
+                boolean margen = row >= filasMatrizActual || column > columnasMatrizActual;
+                if (margen) {
+                    fondo = Tema.encabezadoTabla();
+                }
                 c.setBackground(fondo);
                 c.setForeground(fondo.equals(COLOR_OPTIMO) ? Color.WHITE
-                        : fondo.equals(Tema.campo()) ? Tema.tinta() : Tema.textoSobreResaltado());
-                c.setFont(table.getFont().deriveFont(marca == 4 ? Font.BOLD : Font.PLAIN));
+                        : fondo.equals(Tema.campo()) || margen ? Tema.tinta() : Tema.textoSobreResaltado());
+                c.setFont(table.getFont().deriveFont(marca == 4 || margen ? Font.BOLD : Font.PLAIN));
                 return c;
             }
         });
@@ -227,6 +238,8 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
         matricesPasos.clear();
         nombresPasos.clear();
         matricesAux.clear();
+        restadoPorFila.clear();
+        restadoPorColumna.clear();
         pasoActual = 0;
         numInter = 1;
 
@@ -269,36 +282,58 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
         mostrarPaso(0);
     }
 
+    /**
+     * Reducción por filas y por columnas. En cada paso se marca en naranja (el
+     * "número causante", marca 3) la celda donde estaba el mínimo que se restó
+     * —si hay empate, todas, porque todas quedan en 0— y el valor restado va
+     * en un margen: la columna "Restado" (filas) o la fila "Restado" (columnas).
+     */
     private double[][] precalculo(double[][] Zmat) {
-        for (int i = 0; i < Zmat.length; i++) {
+        int filas = Zmat.length;
+        int columnas = Zmat[0].length;
+        double[] restaFila = new double[filas];
+        int[][] marcasFilas = new int[filas][columnas];
+        for (int i = 0; i < filas; i++) {
             double menorFila = Zmat[i][0];
-            for (int j = 1; j < Zmat[i].length; j++) {
+            for (int j = 1; j < columnas; j++) {
                 if (menorFila > Zmat[i][j]) {
                     menorFila = Zmat[i][j];
                 }
             }
-            for (int j = 0; j < Zmat[i].length; j++) {
+            restaFila[i] = menorFila;
+            for (int j = 0; j < columnas; j++) {
+                if (Math.abs(menorFila) > EPS && Math.abs(Zmat[i][j] - menorFila) <= EPS) { // restar 0 no es una resta
+                    marcasFilas[i][j] = 3;
+                }
                 Zmat[i][j] -= menorFila;
             }
         }
         matricesPasos.add(cloneMatrix(Zmat));
         nombresPasos.add("Paso 1: reducción por filas");
-        matricesAux.add(null);
+        matricesAux.add(marcasFilas);
+        restadoPorFila.put(matricesPasos.size() - 1, restaFila);
 
-        for (int j = 0; j < Zmat[0].length; j++) {
+        double[] restaColumna = new double[columnas];
+        int[][] marcasColumnas = new int[filas][columnas];
+        for (int j = 0; j < columnas; j++) {
             double menorColumna = Zmat[0][j];
-            for (int i = 1; i < Zmat.length; i++) {
+            for (int i = 1; i < filas; i++) {
                 if (Zmat[i][j] < menorColumna) {
                     menorColumna = Zmat[i][j];
                 }
             }
-            for (int i = 0; i < Zmat.length; i++) {
+            restaColumna[j] = menorColumna;
+            for (int i = 0; i < filas; i++) {
+                if (Math.abs(menorColumna) > EPS && Math.abs(Zmat[i][j] - menorColumna) <= EPS) { // restar 0 no es una resta
+                    marcasColumnas[i][j] = 3;
+                }
                 Zmat[i][j] -= menorColumna;
             }
         }
         matricesPasos.add(cloneMatrix(Zmat));
         nombresPasos.add("Paso 2: reducción por columnas");
-        matricesAux.add(null);
+        matricesAux.add(marcasColumnas);
+        restadoPorColumna.put(matricesPasos.size() - 1, restaColumna);
 
         return Zmat;
     }
@@ -459,17 +494,34 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
         auxMatActual = auxMat;
 
         int columnas = mat[0].length;
-        String[] nombresColumnas = new String[columnas + 1];
+        double[] restaFila = restadoPorFila.get(idx);       // reducción por filas: columna "Restado"
+        double[] restaColumna = restadoPorColumna.get(idx); // reducción por columnas: fila "Restado"
+        filasMatrizActual = mat.length;
+        columnasMatrizActual = columnas;
+
+        String[] nombresColumnas = new String[columnas + 1 + (restaFila != null ? 1 : 0)];
         nombresColumnas[0] = "Origen";
         for (int j = 0; j < columnas; j++) {
             nombresColumnas[j + 1] = "Destino " + (j + 1);
         }
+        if (restaFila != null) {
+            nombresColumnas[columnas + 1] = "Restado";
+        }
 
-        Object[][] datos = new Object[mat.length][columnas + 1];
+        Object[][] datos = new Object[mat.length + (restaColumna != null ? 1 : 0)][nombresColumnas.length];
         for (int i = 0; i < mat.length; i++) {
             datos[i][0] = "Origen " + (i + 1);
             for (int j = 0; j < columnas; j++) {
                 datos[i][j + 1] = fmt(mat[i][j]);
+            }
+            if (restaFila != null) {
+                datos[i][columnas + 1] = restado(restaFila[i]);
+            }
+        }
+        if (restaColumna != null) {
+            datos[mat.length][0] = "Restado";
+            for (int j = 0; j < columnas; j++) {
+                datos[mat.length][j + 1] = restado(restaColumna[j]);
             }
         }
 
@@ -491,6 +543,11 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
             txtResultado.setText(resultadoTexto);
         }
         TablaTablero.repaint();
+    }
+
+    /** Texto del margen "Restado": "−9" si se restó 9; "0" si esa fila o columna ya tenía un cero. */
+    private static String restado(double valor) {
+        return Math.abs(valor) <= EPS ? "0" : "−" + com.mycompany.problema.programacion.lineal.algoritmos.FormatoNumero.fmt(valor);
     }
 
     private double[][] cloneMatrix(double[][] original) {

@@ -1045,9 +1045,14 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         }
 
         int[][] aux = new int[filasTabla][columnasTabla];
-        // rótulos (columna Origen y filas de resumen): con color de encabezado, como en los demás tableros
+        // márgenes de la tabla de transporte con color de encabezado: la columna Origen, las columnas
+        // de la derecha (oferta y penalización o uᵢ) y las filas de abajo (demanda y penalización o vⱼ).
+        // Así las rutas quedan enmarcadas en un cuadro, con todos los márgenes iguales.
         for (int i = 0; i < filasTabla; i++) {
             aux[i][0] = RESALTE_ROTULO;
+            for (int j = colOferta; j < columnasTabla; j++) {
+                aux[i][j] = RESALTE_ROTULO;
+            }
         }
         for (int i = filasF; i < filasTabla; i++) {
             for (int j = 0; j < columnasTabla; j++) {
