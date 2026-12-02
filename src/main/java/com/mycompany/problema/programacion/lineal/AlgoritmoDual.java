@@ -531,7 +531,7 @@ public class AlgoritmoDual extends javax.swing.JFrame implements MetodoPL {
             int col = pivotColHistory.get(idx + 1);
             d.filaPivote = fila;
             d.colPivote = col;
-            d.etiquetaExtra = "|Pj/a|";
+            d.etiquetaExtra = "β";
             d.filaExtra = new String[cols];
             for (int j = 0; j < cols; j++) {
                 double a = T[fila][j];

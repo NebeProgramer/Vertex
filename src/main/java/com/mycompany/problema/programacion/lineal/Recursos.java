@@ -58,6 +58,32 @@ public final class Recursos {
         return iconoApp;
     }
 
+    /**
+     * Versión del programa: la del manifest del jar (Implementation-Version) o, si se corre desde
+     * NetBeans/clases sueltas, la de version.properties, que Maven llena desde el pom.xml. Devuelve
+     * null si ninguna está disponible (p. ej. compilado sin Maven).
+     */
+    public static String versionApp() {
+        Package pkg = Recursos.class.getPackage();
+        String v = pkg != null ? pkg.getImplementationVersion() : null;
+        if (v != null && !v.isBlank()) {
+            return v;
+        }
+        try (java.io.InputStream in = Recursos.class.getResourceAsStream("/version.properties")) {
+            if (in != null) {
+                java.util.Properties p = new java.util.Properties();
+                p.load(in);
+                v = p.getProperty("version");
+                if (v != null && !v.isBlank() && !v.contains("${")) {
+                    return v.trim();
+                }
+            }
+        } catch (java.io.IOException ignorada) {
+            // sin versión: el logo queda sin número
+        }
+        return null;
+    }
+
     /** Logo horizontal (ícono + "VERTEX" + subtítulo) para el encabezado de la ventana principal. */
     public static ImageIcon obtenerLogo() {
         if (logoApp == null) {

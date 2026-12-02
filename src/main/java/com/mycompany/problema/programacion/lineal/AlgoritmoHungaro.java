@@ -65,7 +65,7 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
         Recursos.aplicarIcono(this);
         VentanaPrefs.aplicar(this);
         Recursos.instalarAyudaEnBarraTitulo(this, "Algoritmo Húngaro",
-                "<html><b>Colorimetría — Húngaro</b><br>&#128994; Verde claro: ceros candidatos<br>&#128993; Amarillo: celdas no cero cubiertas por las líneas<br>&#128992; Naranja: número que se resta (mínimo de la fila o columna en la reducción; mínimo no cubierto en el ajuste)<br>&#127795; Verde bosque: asignación óptima final</html>",
+                "<html><b>Colorimetría — Húngaro</b><br>&#128994; Verde claro: ceros candidatos<br>&#128993; Amarillo: celdas no cero cubiertas por las líneas<br>&#128992; Naranja: número que se resta (mínimo de la fila o columna en la reducción; &theta; = menor no cubierto en el ajuste)<br>&#127795; Verde bosque: asignación óptima final</html>",
                 Dualidad.teoria(VentanaAyudaAlgoritmo.TEORIA_HUNGARO, VentanaAyudaAlgoritmo.TEORIA_HUNGARO_DUAL));
         Recursos.envolverEnFondoAzul(this);
         Recursos.modernizarVentana(this);
@@ -251,17 +251,27 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
         matricesAux.add(null);
 
         if (esMax) {
-            double M = 0;
+            // Max → Min: cada costo se cambia por θ − cij, con θ el mayor costo de la matriz.
+            // Es un paso propio (antes se hacía sin mostrarlo y la reducción por filas no cuadraba
+            // con la matriz original). θ empieza en −∞: con costos negativos, 0 no es el mayor.
+            double theta = Double.NEGATIVE_INFINITY;
             for (double[] fila : Zmat) {
                 for (double v : fila) {
-                    M = Math.max(M, v);
+                    theta = Math.max(theta, v);
                 }
             }
+            int[][] marcasTheta = new int[Zmat.length][Zmat[0].length];
             for (int i = 0; i < Zmat.length; i++) {
                 for (int j = 0; j < Zmat[i].length; j++) {
-                    Zmat[i][j] = M - Zmat[i][j];
+                    if (Math.abs(Zmat[i][j] - theta) <= EPS) {
+                        marcasTheta[i][j] = 3; // de aquí sale θ (ahora vale 0): naranja, el número causante
+                    }
+                    Zmat[i][j] = theta - Zmat[i][j];
                 }
             }
+            matricesPasos.add(cloneMatrix(Zmat));
+            nombresPasos.add("Conversión a minimización: θ = " + fmt(theta));
+            matricesAux.add(marcasTheta);
         }
 
         Zmat = precalculo(Zmat);
@@ -442,7 +452,7 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
             matricesPasos.add(cloneMatrix(Zmat));
             String nombrePaso = asignados == n
                     ? "Húngaro: asignación completa (" + asignados + "/" + n + ")"
-                    : "Húngaro: cubrir ceros (" + asignados + "/" + n + "), mínimo no cubierto=" + fmt(menorNoCubierto);
+                    : "Húngaro: cubrir ceros (" + asignados + "/" + n + "), θ = " + fmt(menorNoCubierto);
             nombresPasos.add(nombrePaso);
             matricesAux.add(aux);
 

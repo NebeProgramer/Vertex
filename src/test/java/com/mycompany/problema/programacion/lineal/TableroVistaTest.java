@@ -24,7 +24,7 @@ class TableroVistaTest {
         datos.zj = new String[]{"0", "0", "0"};
         datos.z = "0";
         datos.pj = new String[]{"2", "3", "0"};
-        datos.etiquetaExtra = "|Pj/a|";
+        datos.etiquetaExtra = "β";
         datos.filaExtra = new String[]{"2", "3", "—"};
         datos.filaPivote = 0;
         datos.colPivote = 0;

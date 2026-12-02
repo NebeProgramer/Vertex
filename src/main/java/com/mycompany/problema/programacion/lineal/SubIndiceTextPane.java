@@ -43,6 +43,9 @@ public class SubIndiceTextPane extends JTextPane {
         StyleConstants.setFontSize(subindice, tamSub);
         StyleConstants.setSubscript(subindice, true);
 
+        // la selección pinta toda la altura de la línea también en los subíndices (ver ResaltadoFilaCompleta)
+        setHighlighter(new HighlighterFilaCompleta());
+
         // El tooltip genérico de este campo se quitó: ObjetiveFunction y
         // Restrictions (los dos únicos usos de esta clase) ya tienen su
         // propio tooltip específico en el "(?)" de su label — tenerlo acá
@@ -186,5 +189,69 @@ public class SubIndiceTextPane extends JTextPane {
             }
         }
         return pref;
+    }
+
+    /**
+     * Highlighter que cambia el pintor de la selección por {@link ResaltadoFilaCompleta}. El caret de
+     * FlatLaf agrega la selección con su propio pintor; reemplazarlo aquí evita cambiar de caret (y
+     * perder su comportamiento). No es UIResource, así que se conserva al cambiar de tema.
+     */
+    private static final class HighlighterFilaCompleta extends javax.swing.text.DefaultHighlighter {
+
+        @Override
+        public Object addHighlight(int p0, int p1, javax.swing.text.Highlighter.HighlightPainter p)
+                throws BadLocationException {
+            return super.addHighlight(p0, p1, envolver(p));
+        }
+
+        private static javax.swing.text.Highlighter.HighlightPainter envolver(
+                javax.swing.text.Highlighter.HighlightPainter p) {
+            if (p instanceof javax.swing.text.DefaultHighlighter.DefaultHighlightPainter
+                    && !(p instanceof ResaltadoFilaCompleta)) {
+                return new ResaltadoFilaCompleta(((javax.swing.text.DefaultHighlighter.DefaultHighlightPainter) p).getColor());
+            }
+            return p;
+        }
+    }
+
+    /**
+     * Pinta la selección con la altura completa de la línea. Swing resalta cada tramo de texto con
+     * su propia altura: los subíndices (letra más chica y desplazada hacia abajo) quedaban con un
+     * resaltado más bajo y recuadros sin pintar entre las x seleccionadas.
+     */
+    private static final class ResaltadoFilaCompleta extends javax.swing.text.DefaultHighlighter.DefaultHighlightPainter {
+
+        ResaltadoFilaCompleta(java.awt.Color color) {
+            super(color); // null = color de selección del componente
+        }
+
+        @Override
+        public java.awt.Shape paintLayer(java.awt.Graphics g, int offs0, int offs1, java.awt.Shape bounds,
+                javax.swing.text.JTextComponent c, javax.swing.text.View view) {
+            java.awt.Rectangle r;
+            try {
+                if (offs0 == view.getStartOffset() && offs1 == view.getEndOffset()) {
+                    r = bounds instanceof java.awt.Rectangle ? (java.awt.Rectangle) bounds : bounds.getBounds();
+                } else {
+                    java.awt.Shape tramo = view.modelToView(offs0, javax.swing.text.Position.Bias.Forward,
+                            offs1, javax.swing.text.Position.Bias.Backward, bounds);
+                    r = tramo instanceof java.awt.Rectangle ? (java.awt.Rectangle) tramo : tramo.getBounds();
+                }
+                // alto de la línea: el del primer carácter de la fila (una letra normal) unido al del tramo
+                int inicioFila = javax.swing.text.Utilities.getRowStart(c, offs0);
+                java.awt.geom.Rectangle2D fila = inicioFila >= 0 ? c.modelToView2D(inicioFila) : null;
+                if (fila != null) {
+                    int arriba = Math.min(r.y, (int) Math.floor(fila.getY()));
+                    int abajo = Math.max(r.y + r.height, (int) Math.ceil(fila.getY() + fila.getHeight()));
+                    r = new java.awt.Rectangle(r.x, arriba, r.width, abajo - arriba);
+                }
+            } catch (BadLocationException ex) {
+                return null;
+            }
+            java.awt.Color color = getColor();
+            g.setColor(color == null ? c.getSelectionColor() : color);
+            g.fillRect(r.x, r.y, r.width, r.height);
+            return r;
+        }
     }
 }

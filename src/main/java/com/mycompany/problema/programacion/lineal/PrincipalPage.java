@@ -121,6 +121,13 @@ public class PrincipalPage extends javax.swing.JFrame {
         selectorZ = new SelectorTipoZ(ZType, this::alternarPrimalDual);
         agregar(objetivoFila, selectorZ, 0, 0, 0, 0);
         agregar(objetivoFila, jLabel4, 2, 0, 0, 0);
+        // Ancho preferido fijo: el campo de Z es de una sola línea y pedía el ancho de todo su texto.
+        // Con una Z larga (p. ej. 36 términos) eso no cabía en la ventana y el GridBag pasaba a los
+        // tamaños MÍNIMOS de toda la tarjeta: quedaba angosta y los botones se achicaban. El campo
+        // igual se estira al ancho de la tarjeta (peso 1) y el texto largo se desplaza dentro de él.
+        int altoZ = jScrollPane3.getPreferredSize().height;
+        jScrollPane3.setPreferredSize(new java.awt.Dimension(440, altoZ));
+        jScrollPane3.setMinimumSize(new java.awt.Dimension(200, altoZ));
         agregar(objetivoFila, jScrollPane3, 3, 0, 1, 1);
         objetivo.add(objetivoFila, java.awt.BorderLayout.CENTER);
 
@@ -143,11 +150,19 @@ public class PrincipalPage extends javax.swing.JFrame {
         botonPersonalizar.setFont(new java.awt.Font("Segoe UI", java.awt.Font.PLAIN, 15));
         botonPersonalizar.setPreferredSize(new java.awt.Dimension(140, 40));
         botonPersonalizar.addActionListener(e -> abrirPersonalizacion());
-        javax.swing.JPanel botones = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.CENTER, 12, 0));
+        // Una sola fila que nunca se parte: con FlowLayout, al sumar Personalizar los tres botones no
+        // cabían en el ancho de la tarjeta y Calcular caía a una segunda fila sin espacio (quedaba cortado).
+        // Con GridBag la fila pide su ancho completo y la tarjeta se ensancha lo necesario.
+        javax.swing.JPanel botones = new javax.swing.JPanel(new java.awt.GridBagLayout());
         botones.setOpaque(false);
-        botones.add(botonLimpiar);
-        botones.add(botonPersonalizar);
-        botones.add(CalcButton);
+        java.awt.GridBagConstraints gbcBoton = new java.awt.GridBagConstraints();
+        gbcBoton.insets = new java.awt.Insets(0, 6, 0, 6);
+        for (javax.swing.JButton b : new javax.swing.JButton[]{botonLimpiar, botonPersonalizar, CalcButton}) {
+            b.setMinimumSize(b.getPreferredSize()); // que no se achiquen si la ventana es angosta
+        }
+        botones.add(botonLimpiar, gbcBoton);
+        botones.add(botonPersonalizar, gbcBoton);
+        botones.add(CalcButton, gbcBoton);
 
         java.awt.GridBagConstraints gbc = new java.awt.GridBagConstraints();
         gbc.gridx = 0;
@@ -1147,6 +1162,8 @@ public class PrincipalPage extends javax.swing.JFrame {
             javax.swing.BorderFactory.createLineBorder(Tema.borde()),
             javax.swing.BorderFactory.createEmptyBorder(8, 16, 8, 16)));
         tarjetaLogo.add(lblLogo, java.awt.BorderLayout.CENTER);
+        String version = Recursos.versionApp();
+        lblLogo.setToolTipText(version != null ? "Vertex " + version : "Vertex");
         tarjetaLogo.add(crearFirmaMarca(), java.awt.BorderLayout.SOUTH);
         javax.swing.JPanel barraSuperior = new javax.swing.JPanel(new java.awt.FlowLayout(
             java.awt.FlowLayout.LEFT, 16, 16));
