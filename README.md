@@ -18,7 +18,9 @@ No hace falta compilar nada para usar Vertex: solo necesitas tener **Java 17 o s
 
 También puedes buscar el instalador o el `.zip` de cualquier versión anterior en la sección [Releases](https://github.com/NebeProgramer/Vertex/releases) de este repositorio.
 
-> 🆕 Vertex revisa automáticamente si hay una versión más nueva cada vez que abres la aplicación, y te avisa con un enlace de descarga si la hay.Una 
+> ⚠️ **¿Windows muestra una pantalla azul que dice "Windows protegió su PC"?** Es el filtro SmartScreen de Microsoft Defender. Aparece porque Vertex todavía **no tiene firma digital** (un certificado de pago que identifica al editor) y es un programa con pocas descargas, no porque se haya encontrado un virus. Para abrirlo, haz clic en **Más información** y luego en **Ejecutar de todas formas**. Si prefieres no hacerlo, usa la versión **portátil** (`Vertex.zip`). Vertex es de código abierto: todo lo que hace está en este repositorio. Estamos trabajando para firmarlo en una próxima versión.
+
+> 🆕 Vertex revisa automáticamente si hay una versión más nueva cada vez que abres la aplicación, y te avisa con un enlace de descarga si la hay.
 
 ## Novedades
 
@@ -75,7 +77,7 @@ A continuación se especifica una tabla con los colores usados y su significado 
 
 | Color | Muestra | Método / Uso Unificado | RGB | HEX |
 | :--- | :---: | :--- | :--- | :--- |
-| **Naranja** | `🟧` | **Pivote o elemento causante**. Celda pivote exacta (Simplex, Simplex Revisado, Big M y Simplex Dual), número que se resta (Húngaro: el mínimo de cada fila o columna en la reducción y el mínimo no cubierto en el ajuste) y celda que entra a la base (Costos Duales). | `255, 176, 120` | `#FFB078` |
+| **Naranja** | `🟧` | **Pivote o elemento causante**. Celda pivote exacta (Simplex, Simplex Revisado, Big M y Simplex Dual), número que se resta (Húngaro: el mínimo de cada fila o columna en la reducción, θ en el ajuste y en la conversión a minimización) y celda que entra a la base (Costos Duales). | `255, 176, 120` | `#FFB078` |
 | **Verde Bosque** | `🟩` | **Resultado o asignación óptima**. Punto óptimo (Gráfico), celda factible y óptima (Numérico) y asignación final (Húngaro). | `40, 150, 70` | `#289646` |
 | **Verde Lima** | `🟢` | **Factible pero no óptimo**. Puntos intermedios (Gráfico) y celdas válidas que no alcanzan el óptimo (Numérico). | `200, 230, 110` | `#C8E66E` |
 | **Verde Claro** | `💚` | **Cambio de estado o celda clave**. Celdas que cambiaron de valor respecto al tablero anterior (Simplex, Simplex Revisado, Big M, Simplex Dual), celdas que suman θ (Costos Duales) y ceros candidatos a asignación (Húngaro). | `200, 255, 200` | `#C8FFC8` |

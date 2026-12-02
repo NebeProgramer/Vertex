@@ -16,3 +16,7 @@ completeVideo.mp4
 
 # Notas de release: se publican en GitHub Releases, no en el repo
 docs/release-notes/
+
+#Archivos de reglas de negocio
+
+execute_instructions.md
