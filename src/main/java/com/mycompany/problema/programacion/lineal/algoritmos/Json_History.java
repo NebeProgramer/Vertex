@@ -236,6 +236,32 @@ public class Json_History {
     /** Guarda además las etiquetas opcionales sin cambiar la identidad del problema. */
     public String guardarCalculo(String z, String[] R, String tipo, String[] metodos, String modo,
             EtiquetasProblema etiquetas) {
+        return guardarCalculo(z, R, tipo, metodos, modo, etiquetas, null);
+    }
+
+    /**
+     * Guarda además el enunciado en palabras (2.4.0), cuando el problema vino de Texto libre. Es un
+     * campo opcional ("Enunciado"): un history.json sin él se sigue leyendo igual, y no cambia la
+     * identidad del problema (el mismo modelo con otro enunciado es el mismo cálculo).
+     */
+    public String guardarCalculo(String z, String[] R, String tipo, String[] metodos, String modo,
+            EtiquetasProblema etiquetas, String enunciado) {
+        String id = guardarSinEnunciado(z, R, tipo, metodos, modo, etiquetas);
+        if (enunciado != null && !enunciado.isBlank()) {
+            JSONArray arr = leerArray();
+            for (int i = 0; i < arr.length(); i++) {
+                if (id.equals(arr.getJSONObject(i).optString("id"))) {
+                    arr.getJSONObject(i).put("Enunciado", enunciado.trim());
+                    escribirArray(arr);
+                    break;
+                }
+            }
+        }
+        return id;
+    }
+
+    private String guardarSinEnunciado(String z, String[] R, String tipo, String[] metodos, String modo,
+            EtiquetasProblema etiquetas) {
         JSONArray arr = leerArray();
 
         int indiceExistente = -1;

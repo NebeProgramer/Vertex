@@ -24,7 +24,7 @@ import com.mycompany.problema.programacion.lineal.parser.ParserLP;
  *
  * @author PC-ANDERSON
  */
-public class MetodoBigM extends javax.swing.JFrame implements MetodoPL {
+public class MetodoBigM extends javax.swing.JFrame implements MetodoPL, ProveedorSensibilidadIA {
 
     private static final double EPS = 1e-9;
 
@@ -89,7 +89,7 @@ public class MetodoBigM extends javax.swing.JFrame implements MetodoPL {
         Recursos.aplicarIcono(this);
         VentanaPrefs.aplicar(this);
         Recursos.instalarAyudaEnBarraTitulo(this, "Big M",
-                "<html><b>Colorimetría — Big M</b><br>&#128992; Naranja: celda pivote<br>&#128993; Amarillo: fila y columna del pivote<br>&#128994; Verde: números afectados por el cambio de variable</html>",
+                "<html><b>Colorimetría — Big M</b><br>Naranja: pivote<br>Amarillo: fila que sale y columna que entra<br>Verde claro: cambió respecto al tablero anterior</html>",
                 Dualidad.teoria(VentanaAyudaAlgoritmo.TEORIA_BIGM, VentanaAyudaAlgoritmo.TEORIA_BIGM_DUAL));
         Recursos.agregarBotonBarraTitulo(this, "Sensibilidad",
                 "Precios sombra, holguras y rangos de la solución óptima", this::mostrarSensibilidad);
@@ -711,12 +711,27 @@ public class MetodoBigM extends javax.swing.JFrame implements MetodoPL {
     }
 
     /** Sensibilidad de la solución óptima, o null si no se puede analizar (ver mostrarSensibilidad). */
-    AnalisisSensibilidad analisisSensibilidad() {
+    @Override
+    public AnalisisSensibilidad analisisSensibilidad() {
         return sensBase == null ? null
                 : AnalisisSensibilidad.calcular(sensC, sensA, sensB, esMin, sensBase, sensNegada);
     }
 
-    private void mostrarSensibilidad() {
+    @Override
+    public String[] nombresVariablesSensibilidadIA() {
+        return java.util.Arrays.copyOf(varNames, numVars);
+    }
+
+    @Override
+    public String[] nombresRestriccionesSensibilidadIA() {
+        String[] restricciones = new String[sensB.length];
+        for (int i = 0; i < restricciones.length; i++) {
+            restricciones[i] = presentacion.nombreRestriccion(i);
+        }
+        return restricciones;
+    }
+
+    private void mostrarSensibilidad(javax.swing.JButton boton) {
         AnalisisSensibilidad s = analisisSensibilidad();
         if (s == null) {
             javax.swing.JOptionPane.showMessageDialog(this,
@@ -726,13 +741,9 @@ public class MetodoBigM extends javax.swing.JFrame implements MetodoPL {
                     "Sensibilidad", javax.swing.JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        String[] restricciones = new String[sensB.length];
-        for (int i = 0; i < restricciones.length; i++) {
-            restricciones[i] = presentacion.nombreRestriccion(i);
-        }
-        new VentanaSensibilidad(this, "Big M", s,
-                java.util.Arrays.copyOf(varNames, numVars), restricciones,
-                presentacion.tooltipsVariables()).setVisible(true);
+        Recursos.mostrarVentanaUnica(this, "sensibilidad", boton, () -> new VentanaSensibilidad(this, "Big M", s,
+                nombresVariablesSensibilidadIA(), nombresRestriccionesSensibilidadIA(),
+                presentacion.tooltipsVariables()));
     }
 
     private double parseNum(String s) {

@@ -81,6 +81,50 @@ public class GraficoPanel extends JPanel {
         this.identificadorTecnicoY = identificadorY;
     }
 
+    /**
+     * Lo que muestra el dibujo, en palabras: la región factible con sus vértices,
+     * los puntos factibles evaluados con su Z y el óptimo. Va bajo la gráfica y
+     * como descripción accesible, para lectores de pantalla o quien no la ve.
+     */
+    public String descripcion() {
+        if (!hayResultado) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder("Lo que muestra la gráfica:");
+        if (poligono != null && !poligono.isEmpty()) {
+            sb.append("\n• Región factible (en azul): polígono con ").append(poligono.size())
+                    .append(poligono.size() == 1 ? " vértice: " : " vértices: ");
+            for (int i = 0; i < poligono.size(); i++) {
+                sb.append(i > 0 ? ", " : "").append(punto(poligono.get(i)));
+            }
+            sb.append('.');
+        } else if (!esFactible && (puntosFactibles == null || puntosFactibles.isEmpty())) {
+            sb.append("\n• No hay región factible: ningún punto cumple todas las restricciones a la vez.");
+        }
+        if (puntosFactibles != null && !puntosFactibles.isEmpty()) {
+            sb.append("\n• Puntos de intersección factibles (Z en cada uno): ");
+            for (int i = 0; i < puntosFactibles.size(); i++) {
+                double[] p = puntosFactibles.get(i);
+                sb.append(i > 0 ? "; " : "").append(punto(p)).append(" → Z = ")
+                        .append(com.mycompany.problema.programacion.lineal.algoritmos.FormatoNumero.fmt(p[2]));
+            }
+            sb.append('.');
+        }
+        if (optimo != null) {
+            sb.append("\n• Óptimo (").append(Colorimetria.Significado.OPTIMO.nombre().toLowerCase()).append("): ")
+                    .append(punto(optimo)).append(", con Z = ")
+                    .append(com.mycompany.problema.programacion.lineal.algoritmos.FormatoNumero.fmt(zOptimo)).append('.');
+        } else if (esFactible || puntosFactibles != null && !puntosFactibles.isEmpty()) {
+            sb.append("\n• Sin óptimo acotado: Z mejora sin límite dentro de la región.");
+        }
+        return sb.toString();
+    }
+
+    private String punto(double[] p) {
+        return "(" + nombreEjeX + " = " + com.mycompany.problema.programacion.lineal.algoritmos.FormatoNumero.fmt(p[0])
+                + ", " + nombreEjeY + " = " + com.mycompany.problema.programacion.lineal.algoritmos.FormatoNumero.fmt(p[1]) + ")";
+    }
+
     public void limpiar() {
         this.hayResultado = false;
         this.puntosFactibles = null;
@@ -235,7 +279,7 @@ public class GraficoPanel extends JPanel {
                         && Math.abs(p[0] - optimo[0]) < 1e-6
                         && Math.abs(p[1] - optimo[1]) < 1e-6;
                 if (!esOptimo) {
-                    g2.setColor(new Color(200, 230, 110));
+                    g2.setColor(Colorimetria.Significado.FACTIBLE.color()); // verde lima (o su color para daltonismo)
                     g2.fillOval(px - 4, py - 4, 8, 8);
                     g2.setColor(Color.DARK_GRAY);
                     g2.drawOval(px - 4, py - 4, 8, 8);
@@ -247,7 +291,7 @@ public class GraficoPanel extends JPanel {
         if (optimo != null) {
             int px = margen + (int) (optimo[0] / maxX * plotW);
             int py = h - margen - (int) (optimo[1] / maxY * plotH);
-            g2.setColor(new Color(40, 150, 70));
+            g2.setColor(Colorimetria.Significado.OPTIMO.color()); // verde bosque (o su color para daltonismo)
             g2.fillOval(px - 6, py - 6, 12, 12);
             g2.setColor(Tema.tinta());
             g2.drawOval(px - 6, py - 6, 12, 12);

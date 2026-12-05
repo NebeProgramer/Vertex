@@ -53,6 +53,44 @@ class AnalizadorProblemaTest {
     }
 
     @Test
+    void extraeCamposDelJsonMientrasSeReciben() {
+        String parcial = "{\"z\":\"3x1+5x2\",\"R\":["
+                + "{\"restriccion\":\"x1+x2<=4\"},{\"restriccion\":\"x1<=3";
+        assertEquals("3x1+5x2", AnalizadorProblema.valorParcial(parcial, "z", 0));
+        assertEquals("x1+x2<=4", AnalizadorProblema.valorParcial(parcial, "restriccion", 0));
+        assertEquals("x1<=3", AnalizadorProblema.valorParcial(parcial, "restriccion", 1));
+        assertNull(AnalizadorProblema.valorParcial(parcial, "restriccion", 2));
+    }
+
+    @Test
+    void elAnalisisEnStreamingEntregaLaRespuestaAcumulada() throws Exception {
+        String respuesta = "{\"Tipo\":\"Max\",\"z\":\"3x1+5x2\",\"R\":[\"x1+x2<=4\"]}";
+        List<String> avances = new ArrayList<>();
+        MotorIA motor = new MotorIA() {
+            @Override
+            public String chat(List<JSONObject> mensajes, String esquemaJson) {
+                return respuesta;
+            }
+
+            @Override
+            public String chatStream(List<JSONObject> mensajes, String esquemaJson,
+                    java.util.function.Consumer<String> parcial) {
+                parcial.accept(respuesta.substring(0, 18));
+                parcial.accept(respuesta.substring(18, 36));
+                return respuesta;
+            }
+        };
+
+        ResultadoAnalisis resultado = new AnalizadorProblema(motor)
+                .analizarConStreaming("problema", avances::add);
+
+        assertTrue(resultado.isValido());
+        assertEquals("", avances.get(0));
+        assertEquals(respuesta.substring(0, 18), avances.get(1));
+        assertEquals(respuesta.substring(0, 36), avances.get(2));
+    }
+
+    @Test
     void normalizaOperadoresYDecimales() {
         JSONObject p = normalizar("{\"Tipo\":\"Min\",\"z\":\"0,5x1 + x2\",\"R\":"
                 + "[\"2x1 + x2 ≤ 8\", \"x1 ≥ 1\", \"x1 + x2 =< 10\", \"x1 - x2 => 0\", \"x2 < 4\", \"x1 + x2 == 3\"]}");
@@ -67,8 +105,45 @@ class AnalizadorProblemaTest {
         JSONObject p = normalizar("{\"variables\":[\"x1 = algo\"],\"Tipo\":\"Max\",\"z\":\"x1+x2\",\"R\":"
                 + "[\"x1 + x2 <= 4\", \"x1 >= 0\", \"x2>=0\", \"x1, x2 >= 0\", \"x11 >= 0\"]}");
         assertEquals(Arrays.asList("x1+x2<=4"), lista(p.getJSONArray("R")));
-        // la salida es exactamente el formato de history.json
-        assertEquals(new java.util.TreeSet<>(Arrays.asList("Tipo", "z", "R", "Metodos")), new java.util.TreeSet<>(p.keySet()));
+        // la salida es exactamente el formato de history.json (Etiquetas: los nombres que propuso la IA)
+        assertEquals(new java.util.TreeSet<>(Arrays.asList("Tipo", "z", "R", "Metodos", "Etiquetas")),
+                new java.util.TreeSet<>(p.keySet()));
+        assertEquals("Algo", p.getJSONObject("Etiquetas").getJSONObject("variables").getString("x1"));
+    }
+
+    @Test
+    void losNombresDeLaIAQuedanComoEtiquetas() {
+        JSONObject p = normalizar("{\"variables\":[\"x1 = mesas por día\", \"x2 = sillas (unidades)\"],"
+                + "\"Tipo\":\"Max\",\"z\":\"3x1+5x2\",\"R\":["
+                + "{\"frase\":\"hay 18 tablas\",\"restriccion\":\"3x1 + 2x2 <= 18\",\"nombre\":\"Tablas disponibles\"},"
+                + "{\"frase\":\"12 horas de pintura\",\"restriccion\":\"2x2 <= 12\",\"nombre\":\"horas de pintura!\"}]}");
+        JSONObject etiquetas = p.getJSONObject("Etiquetas");
+        assertEquals("Mesas por día", etiquetas.getJSONObject("variables").getString("x1"));
+        assertEquals("Sillas unidades", etiquetas.getJSONObject("variables").getString("x2"));
+        assertEquals("Tablas disponibles", etiquetas.getJSONObject("restricciones").getString("3x1+2x2<=18"));
+        assertEquals("Horas de pintura", etiquetas.getJSONObject("restricciones").getString("2x2<=12"));
+    }
+
+    @Test
+    void transporteConNombresDeFilasYColumnas() {
+        JSONObject p = normalizar("{\"variables\":[\"xij = toneladas de la planta i a la ciudad j\"],"
+                + "\"Tipo\":\"Min\",\"z\":\"4x11+6x12+5x21+3x22\",\"R\":["
+                + "{\"frase\":\"\",\"restriccion\":\"x11+x12<=50\",\"nombre\":\"Planta Norte\"},"
+                + "{\"frase\":\"\",\"restriccion\":\"x21+x22<=60\",\"nombre\":\"Planta Sur\"},"
+                + "{\"frase\":\"\",\"restriccion\":\"x11+x21=30\",\"nombre\":\"Medellín\"},"
+                + "{\"frase\":\"\",\"restriccion\":\"x12+x22=40\",\"nombre\":\"Bogotá\"}],"
+                + "\"filas\":[\"Planta Norte\",\"Planta Sur\"],\"columnas\":[\"Medellín\",\"Bogotá\"]}");
+        JSONObject etiquetas = p.getJSONObject("Etiquetas");
+        assertEquals("Planta Sur", etiquetas.getJSONObject("filas").getString("2"));
+        assertEquals("Medellín", etiquetas.getJSONObject("columnas").getString("1"));
+    }
+
+    @Test
+    void nombresInvalidosODuplicadosSeDescartan() {
+        assertEquals(null, AnalizadorProblema.limpiarNombre("  ¡¿?!  "));
+        assertEquals("Horas máquina", AnalizadorProblema.limpiarNombre("(horas máquina)"));
+        JSONObject p = normalizar("{\"variables\":[\"x1 = a\", \"x2 = A\"],\"Tipo\":\"Max\",\"z\":\"x1+x2\",\"R\":[\"x1+x2<=4\"]}");
+        assertEquals(1, p.getJSONObject("Etiquetas").getJSONObject("variables").length());
     }
 
     // ---------------------------------------------------------------

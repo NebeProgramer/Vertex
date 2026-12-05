@@ -39,10 +39,6 @@ import com.mycompany.problema.programacion.lineal.algoritmos.MetodoPL;
  */
 public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoPL {
 
-    private static final Color COLOR_CAMBIO = new Color(200, 255, 200);
-    private static final Color COLOR_ENTRA = new Color(255, 176, 120);
-    private static final Color COLOR_MAS = new Color(200, 255, 200);
-    private static final Color COLOR_MENOS = new Color(255, 190, 190);
     private static final double EPS = 1e-6;
 
     private final List<double[][]> pasosAsigna = new ArrayList<>();
@@ -101,7 +97,34 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         }
     }
 
-    
+    /** Nombres de filas y columnas de Personalizar (2.4.0); vacías = "Origen i" / "Destino j". */
+    private com.mycompany.problema.programacion.lineal.parser.EtiquetasProblema etiquetas
+            = com.mycompany.problema.programacion.lineal.parser.EtiquetasProblema.vacias();
+    /** Filas y columnas reales (sin la ficticia), para los tooltips con el identificador técnico. */
+    private int filasReales;
+    private int columnasReales;
+
+    @Override
+    public void setEtiquetas(com.mycompany.problema.programacion.lineal.parser.EtiquetasProblema etiquetas) {
+        this.etiquetas = etiquetas == null
+                ? com.mycompany.problema.programacion.lineal.parser.EtiquetasProblema.vacias() : etiquetas;
+    }
+
+    /** Tooltip de una celda: el identificador técnico detrás de los nombres personalizados. */
+    private String tooltipCelda(int row, int column) {
+        if (!etiquetas.tieneFilasOColumnas() || row >= filasReales) {
+            return null;
+        }
+        if (column == 0) {
+            return "Origen " + (row + 1);
+        }
+        if (column <= columnasReales) {
+            return "x" + (row + 1) + column + ": " + nombresFilas[row] + " → " + nombresColumnas[column - 1]
+                    + "  (Origen " + (row + 1) + " → Destino " + column + ")";
+        }
+        return null;
+    }
+
     @Override
     public void resolver(String FO, String[] R, String tipo) {
         calculos(FO, R, tipo);
@@ -117,7 +140,7 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         Recursos.aplicarIcono(this);
         VentanaPrefs.aplicar(this);
         Recursos.instalarAyudaEnBarraTitulo(this, "Costos Duales (MODI)",
-                "<html><b>Colorimetría — Costos Duales (transporte)</b><br>&#128994; Verde: asignación que cambia / suma &theta;<br>&#128992; Naranja: ruta elegida por Vogel o que entra a la base en MODI<br>&#128992;&#65039; Rojo: celda que resta &theta;</html>",
+                "<html><b>Colorimetría — Costos Duales</b><br>Verde claro: cambia o suma &theta;<br>Naranja: ruta que entra a la base<br>Rojo: resta &theta;</html>",
                 Dualidad.teoria(VentanaAyudaAlgoritmo.TEORIA_COSTOS_DUALES, VentanaAyudaAlgoritmo.TEORIA_COSTOS_DUALES_DUAL));
         Recursos.envolverEnFondoAzul(this);
         Recursos.modernizarVentana(this);
@@ -138,20 +161,23 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
                 setHorizontalAlignment(CENTER);
                 Color fondo = Tema.campo();
                 boolean rotulo = false;
+                Colorimetria.Significado significado = null;
                 if (auxMatActual != null && row < auxMatActual.length && column < auxMatActual[row].length) {
                     switch (auxMatActual[row][column]) {
-                        case 2: fondo = COLOR_ENTRA; break;
-                        case 3: fondo = COLOR_MAS; break;
-                        case 4: fondo = COLOR_MENOS; break;
-                        case 1: fondo = COLOR_CAMBIO; break;
+                        case 2: significado = Colorimetria.Significado.ENTRA; break;
+                        case 3: significado = Colorimetria.Significado.SUMA_THETA; break;
+                        case 4: significado = Colorimetria.Significado.RESTA_THETA; break;
+                        case 1: significado = Colorimetria.Significado.CAMBIO; break;
                         case RESALTE_ROTULO: fondo = Tema.encabezadoTabla(); rotulo = true; break;
                         default: fondo = Tema.campo();
                     }
                 }
                 c.setBackground(fondo);
                 c.setFont(table.getFont().deriveFont(rotulo ? java.awt.Font.BOLD : java.awt.Font.PLAIN));
+                c.setForeground(Tema.tinta());
                 // los resaltados de la colorimetría son pastel: encima, texto oscuro también en modo oscuro
-                c.setForeground(fondo.equals(Tema.campo()) || rotulo ? Tema.tinta() : Tema.textoSobreResaltado());
+                Colorimetria.aplicar(this, significado);
+                setToolTipText(tooltipCelda(row, column));
                 return c;
             }
         });
@@ -410,16 +436,19 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         ofertaObjetivo = oferta.clone();
         demandaObjetivo = demanda.clone();
 
+        // nombres de Personalizar (2.4.0); la fila o columna ficticia conserva su nombre
+        filasReales = filas;
+        columnasReales = columnas;
         nombresFilas = new String[filasF];
         for (int i = 0; i < filas; i++) {
-            nombresFilas[i] = "Origen " + (i + 1);
+            nombresFilas[i] = etiquetas.nombreFila(i + 1, "Origen " + (i + 1));
         }
         if (agregoFila) {
             nombresFilas[filasF - 1] = "Ficticio";
         }
         nombresColumnas = new String[columnasF];
         for (int j = 0; j < columnas; j++) {
-            nombresColumnas[j] = "Destino " + (j + 1);
+            nombresColumnas[j] = etiquetas.nombreColumna(j + 1, "Destino " + (j + 1));
         }
         if (agregoColumna) {
             nombresColumnas[columnasF - 1] = "Ficticio";
@@ -1001,7 +1030,7 @@ public class AlgoritmoCostosDuales extends javax.swing.JFrame implements MetodoP
         int colExtra = conPenaFila || conU ? columnasF + 2 : -1; // penalización de fila (Vogel) o uᵢ (MODI)
         int columnasTabla = colExtra >= 0 ? columnasF + 3 : columnasF + 2;
         String[] columnas = new String[columnasTabla];
-        columnas[0] = "Origen";
+        columnas[0] = etiquetas.tieneFilasOColumnas() ? "Origen / Destino" : "Origen";
         for (int j = 0; j < columnasF; j++) {
             columnas[j + 1] = nombresColumnas[j];
         }

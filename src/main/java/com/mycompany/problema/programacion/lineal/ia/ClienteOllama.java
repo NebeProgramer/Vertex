@@ -134,9 +134,11 @@ public class ClienteOllama implements MotorIA {
                 // según la versión) recorta el prompt de sistema y el modelo
                 // termina ignorando las reglas de formato
                 .put("options", new JSONObject().put("temperature", 0).put("num_ctx", CONTEXTO_TOKENS));
-        // el schema se inserta como texto para no perder el orden de sus propiedades
+        // el schema se inserta como texto para no perder el orden de sus propiedades (sin schema: texto libre)
         String texto = cuerpo.toString();
-        texto = texto.substring(0, texto.length() - 1) + ",\"format\":" + esquemaJson + "}";
+        if (esquemaJson != null) {
+            texto = texto.substring(0, texto.length() - 1) + ",\"format\":" + esquemaJson + "}";
+        }
         HttpRequest req = HttpRequest.newBuilder(URI.create(url + "/api/chat"))
                 .timeout(TIMEOUT_GENERAR)
                 .header("Content-Type", "application/json")
@@ -153,6 +155,90 @@ public class ClienteOllama implements MotorIA {
             throw new IOException("Ollama respondió " + resp.statusCode() + ": " + detalle);
         }
         return new JSONObject(resp.body()).getJSONObject("message").getString("content");
+    }
+
+    /**
+     * Chat con streaming (2.4.0): Ollama responde una línea JSON por trozo
+     * ({"message":{"content":"..."},"done":false}) y cada trozo se entrega a
+     * {@code parcial} apenas llega. Sin esquema, la respuesta es texto libre.
+     */
+    @Override
+    public String chatStream(List<JSONObject> mensajes, String esquemaJson, Consumer<String> parcial)
+            throws IOException, InterruptedException {
+        JSONObject cuerpo = new JSONObject()
+                .put("model", modelo)
+                .put("stream", true)
+                .put("messages", new JSONArray(mensajes))
+                // con esquema (modelo JSON) temperatura 0; en texto libre un poco de variación se lee mejor
+                .put("options", new JSONObject().put("temperature", esquemaJson == null ? 0.3 : 0)
+                        .put("num_ctx", CONTEXTO_TOKENS));
+        String texto = cuerpo.toString();
+        if (esquemaJson != null) {
+            texto = texto.substring(0, texto.length() - 1) + ",\"format\":" + esquemaJson + "}";
+        }
+        HttpRequest req = HttpRequest.newBuilder(URI.create(url + "/api/chat"))
+                .timeout(TIMEOUT_GENERAR)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(texto, StandardCharsets.UTF_8))
+                .build();
+        CompletableFuture<HttpResponse<InputStream>> futuro
+                = http.sendAsync(req, HttpResponse.BodyHandlers.ofInputStream());
+        HttpResponse<InputStream> resp;
+        try {
+            resp = futuro.get();
+        } catch (InterruptedException ex) {
+            futuro.cancel(true);
+            throw ex;
+        } catch (ExecutionException ex) {
+            Throwable causa = ex.getCause();
+            throw causa instanceof IOException ? (IOException) causa : new IOException(causa);
+        }
+        try (InputStream cuerpoRespuesta = resp.body()) {
+            if (resp.statusCode() != 200) {
+                String detalle = new String(cuerpoRespuesta.readAllBytes(), StandardCharsets.UTF_8);
+                try {
+                    detalle = new JSONObject(detalle).optString("error", detalle);
+                } catch (org.json.JSONException ex) {
+                    // cuerpo no-JSON: se muestra tal cual
+                }
+                throw new IOException("Ollama respondió " + resp.statusCode() + ": " + detalle);
+            }
+            return leerFragmentos(new BufferedReader(new InputStreamReader(cuerpoRespuesta, StandardCharsets.UTF_8)), parcial);
+        }
+    }
+
+    /**
+     * Lee la respuesta en streaming de Ollama (una línea JSON por trozo), entrega
+     * cada trozo a {@code parcial} y devuelve el texto completo. Se corta si el
+     * hilo se interrumpe (Cancelar). Estático para probarlo sin servidor.
+     */
+    static String leerFragmentos(BufferedReader lineas, Consumer<String> parcial) throws IOException, InterruptedException {
+        StringBuilder completo = new StringBuilder();
+        String linea;
+        while ((linea = lineas.readLine()) != null) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedException("Respuesta cancelada");
+            }
+            if (linea.isBlank()) {
+                continue;
+            }
+            JSONObject evento = new JSONObject(linea);
+            if (evento.has("error")) {
+                throw new IOException("Ollama: " + evento.optString("error"));
+            }
+            JSONObject mensaje = evento.optJSONObject("message");
+            String trozo = mensaje != null ? mensaje.optString("content", "") : "";
+            if (!trozo.isEmpty()) {
+                completo.append(trozo);
+                if (parcial != null) {
+                    parcial.accept(trozo);
+                }
+            }
+            if (evento.optBoolean("done", false)) {
+                break;
+            }
+        }
+        return completo.toString();
     }
 
     private HttpRequest get(String ruta, Duration timeout) {

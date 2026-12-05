@@ -31,13 +31,11 @@ import com.mycompany.problema.programacion.lineal.parser.ParserLP;
  */
 public class MetodoNumerico extends javax.swing.JFrame implements MetodoPL {
 
-    // Naranja queda reservado en todo el proyecto para "pivote/causante" (Simplex, Big M,
+    // Colores de la colorimetría: ver Colorimetria (OPTIMO verde bosque, FACTIBLE verde lima,
+    // NO_FACTIBLE rojo). Naranja queda reservado en todo el proyecto para "pivote/causante" (Simplex, Big M,
     // Dual, Húngaro, Costos Duales), así que aquí "óptimo" pasa a verde bosque para no
     // chocar con ese significado. Los dos verdes se diferencian por tono, no solo brillo,
     // para que sigan siendo distinguibles con daltonismo (deuteranopía).
-    private static final Color COLOR_OPTIMO = new Color(40, 150, 70);     // verde bosque
-    private static final Color COLOR_INFACTIBLE = new Color(255, 210, 210);
-    private static final Color COLOR_FACTIBLE = new Color(200, 230, 110); // verde lima
     private static final double EPS = 1e-7;
     private static final int MAX_VARS_TOTALES = 18; // evita que C(n,m) explote
 
@@ -80,7 +78,7 @@ public class MetodoNumerico extends javax.swing.JFrame implements MetodoPL {
         Recursos.aplicarIcono(this);
         VentanaPrefs.aplicar(this);
         Recursos.instalarAyudaEnBarraTitulo(this, "Método Numérico",
-                "<html><b>Colorimetría — Numérico</b><br>&#128992;&#65039; Rojo: no factible, no óptima<br>&#127811; Verde lima: factible, no óptima<br>&#127795; Verde bosque: factible y óptima</html>",
+                "<html><b>Colorimetría — Numérico</b><br>Rojo: no factible<br>Verde lima: factible no óptima<br>Verde bosque: solución óptima</html>",
                 Dualidad.teoria(VentanaAyudaAlgoritmo.TEORIA_NUMERICO, VentanaAyudaAlgoritmo.TEORIA_NUMERICO_DUAL));
         Recursos.envolverEnFondoAzul(this);
         Recursos.modernizarVentana(this);
@@ -98,17 +96,22 @@ public class MetodoNumerico extends javax.swing.JFrame implements MetodoPL {
             public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
                 Component c = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
                 setHorizontalAlignment(CENTER);
-                Color fondo = Tema.campo();
+                Colorimetria.Significado significado = null;
                 if (filaEstado != null && row < filaEstado.length) {
                     switch (filaEstado[row]) {
-                        case 2: fondo = COLOR_OPTIMO; break;
-                        case 1: fondo = COLOR_FACTIBLE; break;
-                        default: fondo = COLOR_INFACTIBLE;
+                        case 2: significado = Colorimetria.Significado.OPTIMO; break;
+                        case 1: significado = Colorimetria.Significado.FACTIBLE; break;
+                        default: significado = Colorimetria.Significado.NO_FACTIBLE;
                     }
                 }
-                c.setBackground(fondo);
+                c.setBackground(Tema.campo());
+                c.setForeground(Tema.tinta());
                 // los resaltados de la colorimetría son pastel: encima, texto oscuro también en modo oscuro
-                c.setForeground(fondo.equals(Tema.campo()) ? Tema.tinta() : Tema.textoSobreResaltado());
+                Colorimetria.aplicar(this, significado);
+                // el símbolo va solo en la primera columna, para no repetirlo en toda la fila
+                if (column != 0) {
+                    setIcon(null);
+                }
                 return c;
             }
         });

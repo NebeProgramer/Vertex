@@ -65,8 +65,11 @@ public class AnalizadorProblema {
             + "\"Tipo\":{\"type\":\"string\",\"enum\":[\"Max\",\"Min\"]},"
             + "\"z\":{\"type\":\"string\"},"
             + "\"R\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{"
-            + "\"frase\":{\"type\":\"string\"},\"restriccion\":{\"type\":\"string\"}},"
-            + "\"required\":[\"frase\",\"restriccion\"]}}},"
+            + "\"frase\":{\"type\":\"string\"},\"restriccion\":{\"type\":\"string\"},\"nombre\":{\"type\":\"string\"}},"
+            + "\"required\":[\"frase\",\"restriccion\",\"nombre\"]}},"
+            // transporte y asignación: nombres de las filas (orígenes) y columnas (destinos), opcionales
+            + "\"filas\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},"
+            + "\"columnas\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},"
             + "\"required\":[\"variables\",\"Tipo\",\"z\",\"R\"]}";
 
     private final MotorIA motor;
@@ -78,6 +81,26 @@ public class AnalizadorProblema {
     }
 
     public ResultadoAnalisis analizar(String enunciado) throws IOException, InterruptedException {
+        return analizar(enunciado, null);
+    }
+
+    /**
+     * Igual que {@link #analizar(String)}, pero con streaming (2.4.0): {@code avance} recibe cuántos
+     * caracteres lleva escritos el modelo, para mostrar que está avanzando. Con null, sin streaming.
+     */
+    public ResultadoAnalisis analizar(String enunciado, java.util.function.IntConsumer avance)
+            throws IOException, InterruptedException {
+        return analizarInterno(enunciado, avance, null);
+    }
+
+    /** Igual que {@link #analizar(String)}, pero entrega el JSON parcial acumulado que va escribiendo el modelo. */
+    public ResultadoAnalisis analizarConStreaming(String enunciado, java.util.function.Consumer<String> parcial)
+            throws IOException, InterruptedException {
+        return analizarInterno(enunciado, null, parcial);
+    }
+
+    private ResultadoAnalisis analizarInterno(String enunciado, java.util.function.IntConsumer avance,
+            java.util.function.Consumer<String> parcial) throws IOException, InterruptedException {
         List<JSONObject> mensajes = new ArrayList<>();
         mensajes.add(mensaje("system", promptSistema));
         mensajes.add(mensaje("user", enunciado.trim()));
@@ -87,7 +110,26 @@ public class AnalizadorProblema {
         String error = null;
 
         for (int intento = 1; intento <= MAX_INTENTOS; intento++) {
-            String respuesta = motor.chat(mensajes, ESQUEMA);
+            String respuesta;
+            if (avance == null && parcial == null) {
+                respuesta = motor.chat(mensajes, ESQUEMA);
+            } else {
+                int[] caracteres = {0};
+                StringBuilder respuestaParcial = new StringBuilder();
+                if (parcial != null) {
+                    parcial.accept(""); // inicia un flujo nuevo si Vertex pidió corregir una respuesta inválida
+                }
+                respuesta = motor.chatStream(mensajes, ESQUEMA, trozo -> {
+                    caracteres[0] += trozo.length();
+                    respuestaParcial.append(trozo);
+                    if (avance != null) {
+                        avance.accept(caracteres[0]);
+                    }
+                    if (parcial != null) {
+                        parcial.accept(respuestaParcial.toString());
+                    }
+                });
+            }
             mensajes.add(mensaje("assistant", respuesta));
             advertencias = new ArrayList<>();
             try {
@@ -103,6 +145,110 @@ public class AnalizadorProblema {
                     + "\nCorrígelo respetando las reglas de formato y responde solo con el JSON."));
         }
         return new ResultadoAnalisis(problema, false, error, advertencias);
+    }
+
+    /**
+     * Extrae el valor disponible de una cadena JSON, aunque todavía no haya llegado su comilla final.
+     * {@code ocurrencia} permite leer, en orden, varias restricciones con la misma clave.
+     */
+    public static String valorParcial(String json, String clave, int ocurrencia) {
+        if (json == null || clave == null || ocurrencia < 0) {
+            return null;
+        }
+        String marcador = "\"" + clave + "\"";
+        int desde = 0;
+        for (int i = 0; i <= ocurrencia; i++) {
+            int claveInicio = json.indexOf(marcador, desde);
+            if (claveInicio < 0) {
+                return null;
+            }
+            int dosPuntos = json.indexOf(':', claveInicio + marcador.length());
+            if (dosPuntos < 0) {
+                return null;
+            }
+            int comilla = dosPuntos + 1;
+            while (comilla < json.length() && Character.isWhitespace(json.charAt(comilla))) {
+                comilla++;
+            }
+            if (comilla >= json.length() || json.charAt(comilla) != '"') {
+                return null;
+            }
+            if (i < ocurrencia) {
+                desde = finCadenaJson(json, comilla + 1);
+                if (desde < 0) {
+                    return null;
+                }
+            } else {
+                return decodificarCadenaParcial(json, comilla + 1);
+            }
+        }
+        return null;
+    }
+
+    private static int finCadenaJson(String json, int desde) {
+        for (int i = desde; i < json.length(); i++) {
+            if (json.charAt(i) == '\\') {
+                i++;
+            } else if (json.charAt(i) == '"') {
+                return i + 1;
+            }
+        }
+        return -1;
+    }
+
+    private static String decodificarCadenaParcial(String json, int desde) {
+        StringBuilder valor = new StringBuilder();
+        for (int i = desde; i < json.length(); i++) {
+            char c = json.charAt(i);
+            if (c == '"') {
+                break;
+            }
+            if (c != '\\') {
+                valor.append(c);
+                continue;
+            }
+            if (++i >= json.length()) {
+                break;
+            }
+            char escape = json.charAt(i);
+            switch (escape) {
+                case '"':
+                case '\\':
+                case '/':
+                    valor.append(escape);
+                    break;
+                case 'b':
+                    valor.append('\b');
+                    break;
+                case 'f':
+                    valor.append('\f');
+                    break;
+                case 'n':
+                    valor.append('\n');
+                    break;
+                case 'r':
+                    valor.append('\r');
+                    break;
+                case 't':
+                    valor.append('\t');
+                    break;
+                case 'u':
+                    if (i + 4 >= json.length()) {
+                        return valor.toString();
+                    }
+                    try {
+                        valor.append((char) Integer.parseInt(json.substring(i + 1, i + 5), 16));
+                        i += 4;
+                    } catch (NumberFormatException ex) {
+                        valor.append("\\u");
+                    }
+                    break;
+                default:
+                    valor.append('\\').append(escape);
+                    break;
+            }
+        }
+        return valor.toString();
     }
 
     // ---------------------------------------------------------------
@@ -127,10 +273,11 @@ public class AnalizadorProblema {
         z = PREFIJO_Z.matcher(z).replaceFirst("");
 
         List<String> restricciones = new ArrayList<>();
+        Map<String, String> nombresRestricciones = new java.util.LinkedHashMap<>();
         JSONArray r = crudo.optJSONArray("R");
         if (r != null) {
             for (int i = 0; i < r.length(); i++) {
-                // {"frase", "restriccion"} (schema de trabajo) o texto plano (formato history.json)
+                // {"frase", "restriccion", "nombre"} (schema de trabajo) o texto plano (formato history.json)
                 JSONObject conFrase = r.optJSONObject(i);
                 String texto = conFrase != null ? conFrase.optString("restriccion", "") : r.optString(i, "");
                 String restriccion = expandirParentesis(normalizarExpresion(texto));
@@ -141,7 +288,11 @@ public class AnalizadorProblema {
                     restriccion = corregirSentido(restriccion, conFrase.optString("frase", ""),
                             restricciones.size() + 1, advertencias);
                 }
-                restricciones.add(reordenarYEscalar(restriccion, restricciones.size() + 1, advertencias));
+                String finalR = reordenarYEscalar(restriccion, restricciones.size() + 1, advertencias);
+                restricciones.add(finalR);
+                if (conFrase != null) {
+                    nombresRestricciones.putIfAbsent(finalR, conFrase.optString("nombre", ""));
+                }
             }
         }
         problema.put("R", restricciones);
@@ -149,7 +300,91 @@ public class AnalizadorProblema {
         problema.put("z", z);
         avisarRecursoPartido(restricciones, advertencias);
         problema.put("Metodos", recomendarAlgoritmos(problema.getString("Tipo"), z, restricciones));
+        JSONObject etiquetas = etiquetasDeLaIA(crudo, nombresRestricciones);
+        if (etiquetas != null) {
+            problema.put("Etiquetas", etiquetas);
+        }
         return problema;
+    }
+
+    /**
+     * Nombres que propone la IA (2.4.0), en el formato de Personalizar: variables desde "x1 = mesas
+     * por día", restricciones desde el campo "nombre" y, en transporte o asignación, filas y columnas.
+     * Son solo etiquetas: se limpian para que sean nombres válidos y se descartan los repetidos.
+     * Devuelve null si la IA no propuso ninguno.
+     */
+    static JSONObject etiquetasDeLaIA(JSONObject crudo, Map<String, String> nombresRestricciones) {
+        Map<String, String> variables = new java.util.LinkedHashMap<>();
+        JSONArray descripciones = crudo.optJSONArray("variables");
+        if (descripciones != null) {
+            java.util.Set<String> usados = new java.util.HashSet<>();
+            for (int i = 0; i < descripciones.length(); i++) {
+                Matcher m = DESCRIPCION_VARIABLE.matcher(descripciones.optString(i, ""));
+                if (m.matches()) {
+                    String nombre = limpiarNombre(m.group(2));
+                    if (nombre != null && usados.add(nombre.toLowerCase())) {
+                        variables.put("x" + Integer.parseInt(m.group(1)), nombre);
+                    }
+                }
+            }
+        }
+        Map<String, String> restricciones = new java.util.LinkedHashMap<>();
+        java.util.Set<String> usados = new java.util.HashSet<>();
+        nombresRestricciones.forEach((expresion, crudoNombre) -> {
+            String nombre = limpiarNombre(crudoNombre);
+            if (nombre != null && usados.add(nombre.toLowerCase())) {
+                restricciones.put(expresion, nombre);
+            }
+        });
+        Map<Integer, String> filas = nombresIndexados(crudo.optJSONArray("filas"));
+        Map<Integer, String> columnas = nombresIndexados(crudo.optJSONArray("columnas"));
+        if (variables.isEmpty() && restricciones.isEmpty() && filas.isEmpty() && columnas.isEmpty()) {
+            return null;
+        }
+        try {
+            return com.mycompany.problema.programacion.lineal.parser.EtiquetasProblema
+                    .crear(variables, restricciones, filas, columnas).aJson();
+        } catch (IllegalArgumentException ex) {
+            return null; // nombres que no se pudieron usar: el modelo igual sirve sin ellos
+        }
+    }
+
+    private static final Pattern DESCRIPCION_VARIABLE = Pattern.compile("(?i)\\s*x(\\d+)\\s*[=:]\\s*(.+)");
+
+    private static Map<Integer, String> nombresIndexados(JSONArray nombres) {
+        Map<Integer, String> r = new TreeMap<>();
+        if (nombres == null) {
+            return r;
+        }
+        java.util.Set<String> usados = new java.util.HashSet<>();
+        for (int i = 0; i < nombres.length(); i++) {
+            String nombre = limpiarNombre(nombres.optString(i, ""));
+            if (nombre != null && usados.add(nombre.toLowerCase())) {
+                r.put(i + 1, nombre);
+            }
+        }
+        return r;
+    }
+
+    /**
+     * Deja un texto de la IA como nombre válido de Personalizar: solo letras, números, espacios,
+     * puntos, guiones y guiones bajos, con mayúscula inicial y hasta 64 caracteres (cortando en una
+     * palabra). null si no queda nada.
+     */
+    static String limpiarNombre(String texto) {
+        if (texto == null) {
+            return null;
+        }
+        String limpio = texto.replaceAll("[^\\p{L}\\p{N} _.\\-]", " ").replaceAll("\\s+", " ").trim();
+        limpio = limpio.replaceAll("^[ _.\\-]+", "").replaceAll("[ _.\\-]+$", "");
+        if (limpio.isEmpty()) {
+            return null;
+        }
+        if (limpio.length() > 64) {
+            int corte = limpio.lastIndexOf(' ', 64);
+            limpio = limpio.substring(0, corte > 20 ? corte : 64).trim();
+        }
+        return Character.toUpperCase(limpio.charAt(0)) + limpio.substring(1);
     }
 
     /**

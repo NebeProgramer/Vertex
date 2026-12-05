@@ -60,6 +60,7 @@ public class SeleccionMultiAlgoritmo {
         selector.setHorizontalAlignment(javax.swing.SwingConstants.LEFT);
         selector.setFocusPainted(false);
         selector.setBackground(Tema.tarjeta());
+        selector.putClientProperty(Recursos.SECUNDARIO, true); // fondo de tarjeta (cambio de tema en vivo)
         selector.setForeground(Tema.tinta());
         selector.setToolTipText("Selecciona uno o varios algoritmos");
         selector.addActionListener(e -> abrirPopup());

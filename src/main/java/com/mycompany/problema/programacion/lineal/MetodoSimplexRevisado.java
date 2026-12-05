@@ -46,7 +46,7 @@ import javax.swing.table.DefaultTableModel;
  * El cálculo vive en {@link SimplexRevisado}. Mismos requisitos que el
  * Simplex: restricciones &lt;= con lado derecho &gt;= 0.
  */
-public class MetodoSimplexRevisado extends javax.swing.JFrame implements MetodoPL {
+public class MetodoSimplexRevisado extends javax.swing.JFrame implements MetodoPL, ProveedorSensibilidadIA {
 
     private final JButton btnAnterior = new JButton("< Anterior");
     private final JButton btnSiguiente = new JButton("Siguiente >");
@@ -88,11 +88,11 @@ public class MetodoSimplexRevisado extends javax.swing.JFrame implements MetodoP
         Recursos.aplicarIcono(this);
         VentanaPrefs.aplicar(this);
         Recursos.instalarAyudaEnBarraTitulo(this, "Simplex Revisado",
-                "<html><b>Colorimetría — Simplex Revisado</b><br>&#128992; Naranja: elemento pivote<br>"
-                + "&#128993; Amarillo: fila que sale y columna que entra<br>"
-                + "Bloques del tablero: B<sup>-1</sup>A (azul), B<sup>-1</sup> (naranja suave), B<sup>-1</sup>R (amarillo suave),"
-                + " Cb<sup>T</sup>B<sup>-1</sup>A (rojo suave), Cb<sup>T</sup>B<sup>-1</sup> (morado), Cb<sup>T</sup>B<sup>-1</sup>R (rosado),"
-                + " Pj (beige)</html>",
+                "<html><b>Colorimetría — Simplex Revisado</b><br>Naranja: pivote<br>"
+                + "Amarillo: fila que sale y columna que entra<br>"
+                + "B<sup>-1</sup>A: azul; B<sup>-1</sup>: naranja; B<sup>-1</sup>R: amarillo; "
+                + "Cb<sup>T</sup>B<sup>-1</sup>A: rojo; Cb<sup>T</sup>B<sup>-1</sup>: morado; "
+                + "Cb<sup>T</sup>B<sup>-1</sup>R: rosado; Pj: beige.</html>",
                 Dualidad.teoria(VentanaAyudaAlgoritmo.TEORIA_REVISADO, VentanaAyudaAlgoritmo.TEORIA_REVISADO_DUAL));
         Recursos.agregarBotonBarraTitulo(this, "Sensibilidad",
                 "Precios sombra, holguras y rangos de la solución óptima", this::mostrarSensibilidad);
@@ -580,7 +580,8 @@ public class MetodoSimplexRevisado extends javax.swing.JFrame implements MetodoP
      * columna numVars + j, esté en la fila de la base que esté. No hay
      * equivalente para una = ni para una artificial que terminó en la base.
      */
-    AnalisisSensibilidad analisisSensibilidad() {
+    @Override
+    public AnalisisSensibilidad analisisSensibilidad() {
         if (resultado == null || resultado.noAcotado || resultado.infactible) {
             return null;
         }
@@ -613,7 +614,21 @@ public class MetodoSimplexRevisado extends javax.swing.JFrame implements MetodoP
         return AnalisisSensibilidad.calcular(c, sensA, sensB, esMin, base, negada);
     }
 
-    private void mostrarSensibilidad() {
+    @Override
+    public String[] nombresVariablesSensibilidadIA() {
+        return java.util.Arrays.copyOf(nombres, numVars);
+    }
+
+    @Override
+    public String[] nombresRestriccionesSensibilidadIA() {
+        String[] restricciones = new String[b.length];
+        for (int i = 0; i < restricciones.length; i++) {
+            restricciones[i] = presentacion.nombreRestriccion(i);
+        }
+        return restricciones;
+    }
+
+    private void mostrarSensibilidad(javax.swing.JButton boton) {
         AnalisisSensibilidad s = analisisSensibilidad();
         if (s == null) {
             boolean optimo = resultado != null && !resultado.noAcotado && !resultado.infactible;
@@ -623,13 +638,10 @@ public class MetodoSimplexRevisado extends javax.swing.JFrame implements MetodoP
                     "Sensibilidad", javax.swing.JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        String[] restricciones = new String[b.length];
-        for (int i = 0; i < restricciones.length; i++) {
-            restricciones[i] = presentacion.nombreRestriccion(i);
-        }
-        new VentanaSensibilidad(this, "Simplex Revisado", s, java.util.Arrays.copyOf(nombres, numVars), restricciones,
-                presentacion.tooltipsVariables())
-                .setVisible(true);
+        Recursos.mostrarVentanaUnica(this, "sensibilidad", boton,
+                () -> new VentanaSensibilidad(this, "Simplex Revisado", s,
+                nombresVariablesSensibilidadIA(), nombresRestriccionesSensibilidadIA(),
+                presentacion.tooltipsVariables()));
     }
 
     private static double parseNum(String s) {

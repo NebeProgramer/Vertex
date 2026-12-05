@@ -181,6 +181,7 @@ public class MenuHistorial {
     private BotonFade crearBoton() {
         BotonFade b = new BotonFade();
         b.setBackground(Tema.tarjeta());
+        b.putClientProperty(Recursos.SECUNDARIO, true); // fondo de tarjeta (cambio de tema en vivo)
         b.setFocusable(false);
         b.setToolTipText("Historial de cálculos");
         return b;
@@ -312,6 +313,14 @@ public class MenuHistorial {
             }
             sb.append("</i>");
         }
+        String enunciado = obj.optString("Enunciado", "");
+        if (!enunciado.isBlank()) {
+            // el enunciado de Texto libre, recortado para que el tooltip no tape la pantalla
+            String corto = enunciado.length() > 220 ? enunciado.substring(0, 220).trim() + "…" : enunciado;
+            sb.append("<br><div style='width:320px'><i>Enunciado:</i> ")
+                    .append(corto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+                    .append("</div>");
+        }
         sb.append("</html>");
         return sb.toString();
     }
@@ -351,6 +360,15 @@ public class MenuHistorial {
                 programarCierre();
             }
         });
+    }
+
+    /** Abre o cierra el historial desde el teclado (Ctrl + H). */
+    public void alternar() {
+        if (panel.isVisible() && anchoPanelActual > 0) {
+            cerrar();
+        } else {
+            abrir();
+        }
     }
 
     private void abrir() {
@@ -492,6 +510,13 @@ public class MenuHistorial {
         this.alCargarEtiquetas = alCargarEtiquetas;
     }
 
+    /** Recibe el enunciado guardado con el problema (null si no tiene), para devolverlo a Texto libre. */
+    private java.util.function.Consumer<String> alCargarEnunciado;
+
+    public void setAlCargarEnunciado(java.util.function.Consumer<String> alCargarEnunciado) {
+        this.alCargarEnunciado = alCargarEnunciado;
+    }
+
     /**
      * Carga un problema con el formato de history.json (z, Tipo, R,
      * Metodos) en el Editor. Lo usan tanto el historial como la pantalla de
@@ -536,6 +561,10 @@ public class MenuHistorial {
             }
         }
         seleccionAlgoritmos.seleccionarVarios(nombres);
+        if (alCargarEnunciado != null) {
+            String enunciado = obj.optString("Enunciado", "");
+            alCargarEnunciado.accept(enunciado.isBlank() ? null : enunciado);
+        }
         alInyectar.run();
     }
 

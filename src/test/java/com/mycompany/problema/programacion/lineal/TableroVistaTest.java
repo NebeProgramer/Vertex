@@ -35,7 +35,7 @@ class TableroVistaTest {
         Component celdaExtra = tabla.getCellRenderer(4, 2)
                 .getTableCellRendererComponent(tabla, tabla.getValueAt(4, 2), false, false, 4, 2);
 
-        assertEquals(TableroVista.AMARILLO, celdaExtra.getBackground());
+        assertEquals(TableroVista.amarillo(), celdaExtra.getBackground());
     }
 
     @Test

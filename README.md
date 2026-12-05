@@ -24,11 +24,11 @@ También puedes buscar el instalador o el `.zip` de cualquier versión anterior 
 
 ## Novedades
 
-La versión actual es la **2.3.4**. La **2.3** trajo la **personalización de nombres** de variables y restricciones (se guardan en el historial y pasan al dual), **Costos Duales** y **Húngaro** paso a paso (Vogel, MODI con Δ y θ, y la cobertura de ceros), variables auxiliares más fáciles de leer (*Sobrante*, *Exceso*, *Artificial*) y el **Simplex Revisado en dos fases**, que ahora resuelve `>=`, `=` y lados derechos negativos. Sus arreglos (2.3.1 a 2.3.4) corrigieron Costos Duales con bases degeneradas y con ofertas o demandas en 0, mostraron la conversión θ − cᵢⱼ del Húngaro al maximizar, ajustaron todas las tablas para que los nombres largos no se corten, devolvieron los colores al Numérico, marcan en naranja el número que se resta en la reducción del Húngaro y agregaron el **zoom del resumen** (Ctrl + rueda).
+La versión actual es la **2.4.0**. La **2.4** trae **Ajustes** (el engranaje ⚙ de la barra de título, por categorías y con su ayuda (?)) y **accesibilidad**: tema de **alto contraste**, **paleta para daltonismo** y **símbolos** en los tableros, escala de toda la interfaz, el selector P/D y Max/Min con teclado, **atajos** (Ctrl + Enter calcula, F1 abre la ayuda, ← / → recorren los pasos…), nombres para lectores de pantalla, **copiar un tablero** como texto y la gráfica descrita en palabras. Para escribir más rápido, **Tab autocompleta** las variables siguiendo el orden de Z y la **validación en vivo** subraya en rojo la línea con error. La IA ahora **nombra las variables y restricciones**, **explica** el paso que estás viendo, tiene un **modo tutor** que te guía sin darte el modelo y responde en **streaming**; el historial guarda el enunciado. **Personalizar** llega al **Húngaro** y a **Costos Duales** (nombres de filas y columnas), y el logo abre la ficha **Acerca de Vertex**.
+
+La **2.3** trajo la **personalización de nombres** de variables y restricciones (se guardan en el historial y pasan al dual), **Costos Duales** y **Húngaro** paso a paso (Vogel, MODI con Δ y θ, y la cobertura de ceros), variables auxiliares más fáciles de leer (*Sobrante*, *Exceso*, *Artificial*) y el **Simplex Revisado en dos fases**, que ahora resuelve `>=`, `=` y lados derechos negativos. Sus arreglos (2.3.1 a 2.3.4) corrigieron Costos Duales con bases degeneradas y con ofertas o demandas en 0, mostraron la conversión θ − cᵢⱼ del Húngaro al maximizar, ajustaron todas las tablas para que los nombres largos no se corten, devolvieron los colores al Numérico, marcan en naranja el número que se resta en la reducción del Húngaro y agregaron el **zoom del resumen** (Ctrl + rueda).
 
 La **2.2** trajo la **dualidad**: la Z tiene un superíndice **P / D** y un subíndice **Max / Min** que se cambian con un clic, y el problema escrito se convierte en su dual (con variables `y`) con su propia teoría en cada ayuda (?). Ver [Problema dual](#problema-dual). Además, el **Simplex Dual** se ofrece solo cuando cumple sus dos condiciones (∃ VR < 0 y tablero óptimo) y tiene análisis de sensibilidad, el Húngaro y Costos Duales aceptan costos decimales, y los resultados explican los casos especiales (no acotado, infactible, degenerado, óptimos múltiples).
-
-La **2.1** trajo el **Simplex Revisado** (cada bloque del tablero calculado con B⁻¹: Tablero = B⁻¹·[A | I | R]), tableros más amigables (Cj, Cb, Xb, Sol, θ, Zj y Pj), la teoría renovada en todas las ayudas (?), el **análisis de sensibilidad** (precios sombra, holguras y rangos) y el **modo oscuro**.
 
 El historial completo de cambios, versión por versión, está en las [Releases](https://github.com/NebeProgramer/Vertex/releases) del repositorio.
 
@@ -36,16 +36,26 @@ El historial completo de cambios, versión por versión, está en las [Releases]
 
 - Optimización de problemas de **maximización** y **minimización**.
 - **Problema dual:** un clic en el superíndice de Z (Z<sup>P</sup> ⇄ Z<sup>D</sup>) arma el dual del problema escrito y lo resuelve con cualquier método cuyas condiciones cumpla.
-- **Texto libre con IA local (opcional):** escribe el enunciado en palabras y Vertex arma el modelo por ti.
+- **Texto libre con IA local (opcional):** escribe el enunciado en palabras y Vertex arma el modelo por ti, con nombres para las variables y restricciones. El enunciado se guarda con el cálculo en el historial.
+- **Modo tutor (IA):** en Texto libre, *Aprender con tutor* te hace preguntas guía para que armes tú el modelo; *Revisar mi modelo* compara lo que escribiste en el Editor y te dice qué falta, sin darte la respuesta.
+- **Explicar (IA):** en cada ventana de método, la IA explica en palabras el paso que estás viendo, y puedes seguir preguntando.
 - Botón **Limpiar** en el Editor y en Texto libre.
-- **Personalizar** nombres visibles de variables y restricciones en problemas de PL general. Son etiquetas de presentación: no cambian las ecuaciones; al pasar el mouse sobre una variable personalizada se muestra su identificador técnico. Se guardan con el historial y se relacionan al generar el dual. La etiqueta de una restricción sigue su expresión al reordenar o cortar y pegar filas; expresiones idénticas comparten identidad y no se pueden nombrar por separado. Húngaro y Costos Duales/Vogel conservan sus nombres actuales.
-- Validación de la sintaxis de las expresiones y de las restricciones.
+- **Personalizar** nombres visibles de variables y restricciones en problemas de PL general, y de **filas y columnas** (orígenes y destinos, trabajadores y tareas) en **Húngaro** y **Costos Duales**. Son etiquetas de presentación: no cambian las ecuaciones; al pasar el mouse sobre un nombre personalizado se muestra su identificador técnico. Se guardan con el historial y se relacionan al generar el dual. La etiqueta de una restricción sigue su expresión al reordenar o cortar y pegar filas; expresiones idénticas comparten identidad y no se pueden nombrar por separado.
+- Validación de la sintaxis de las expresiones y de las restricciones; con la **validación en vivo** (Ajustes › Editor), la línea con error se subraya en rojo mientras escribes, y al fallar Calcular el cursor va a esa línea.
+- **Tab autocompleta** (Ajustes › Editor): después de un número escribe la variable que sigue (en las restricciones, la siguiente de Z que falta en esa línea), después de la x su número, y después de un término completo el signo +.
 - Visualización de los tableros y pasos intermedios de cada algoritmo en un formato amigable, en el que se ve de dónde sale cada resultado (Cj, Cb, Xb, Sol, θ, Zj y Pj = Cj − Zj). Las columnas auxiliares se identifican como **Sobrante** (`<=`, holgura de disponibilidad), **Exceso** (`>=`, cantidad sobre el mínimo) o **Artificial**; pasa el mouse sobre ellas para consultar el nombre de la restricción asociada.
 - Ayuda teórica por algoritmo: cada ventana de resultados tiene un botón **(?)** que explica cómo funciona el método (fundamento, pasos y un ejemplo resuelto), además de recordar el significado de los colores usados en esa ventana.
 - Ayuda de formulación: el botón **(?)** de la barra de título de la ventana principal explica cómo plantear un problema (variables, función objetivo, restricciones y no negatividad), su modelo matemático y matricial, y cómo escribirlo en Vertex.
 - Análisis de sensibilidad (Simplex, Simplex Revisado, Big M y Simplex Dual): precios sombra, holguras, costos reducidos y rangos de los coeficientes y de los lados derechos.
-- Modo oscuro, con el interruptor ☀️ | 🌙 de la barra de título de la ventana principal; Vertex recuerda tu elección.
-- Accesibilidad: en el resumen de cada paso, **Ctrl + rueda del mouse** (o Ctrl + `+` / `−`, y Ctrl + 0 para volver) amplía o reduce la letra; Vertex recuerda el tamaño.
+- **Ajustes** (el engranaje ⚙ de la barra de título, o Ctrl + ,): todo lo que se puede ajustar, por categorías (Apariencia, Accesibilidad, Editor, IA y General), con una ayuda (?) que explica cada ajuste y a quién va dirigido. Vertex recuerda tus elecciones.
+- Temas **claro**, **oscuro** y de **alto contraste** (Ajustes › Apariencia); si Windows está en alto contraste, Vertex lo sigue.
+- Accesibilidad:
+    - **Ctrl + rueda del mouse** (o Ctrl + `+` / `−`, y Ctrl + 0 para volver) amplía o reduce la letra del resumen de cada paso, y la **escala de la interfaz** agranda toda la ventana.
+    - **Paleta para daltonismo** y **símbolos** en las celdas resaltadas (● pivote, ▲ entra, ▼ sale, + / − en el circuito, ✓ óptimo, ✗ no factible), para no depender solo del color.
+    - Todo se puede usar con el teclado, incluido el selector P/D y Max/Min, y tiene nombres para lectores de pantalla. **Atajos**: Ctrl + Enter calcula, Ctrl + L limpia, Ctrl + P personaliza, Alt + D y Alt + M cambian P/D y Max/Min, F1 abre la ayuda, y en las ventanas de métodos ← / → (o RePág / AvPág) recorren los pasos y Esc cierra. En MultiCálculos, ← / → cambia de método y Ctrl + ← / → cambia el paso interno. La lista completa está en Ajustes › General.
+    - **Copiar tablero** (Ctrl + Shift + C) copia la tabla del paso como texto para Excel, Word o un lector de pantalla, y la gráfica del Método Gráfico se describe también en palabras.
+    - Los tooltips pueden quedarse más tiempo, y Ctrl + F1 muestra el del control enfocado.
+- Ficha **Acerca de Vertex**: un clic en el logo muestra la versión, la licencia y los enlaces del proyecto.
 - Gráfica de las restricciones, región factible y solución óptima cuando el problema tiene dos variables, con todos los puntos de intersección factibles marcados y un cuadro flotante con sus valores al pasar el mouse sobre ellos.
 - Formato visual de subíndices para variables como `x1`, `x2` o `x11`.
 - Interfaz moderna con tema personalizado (FlatLaf), incluyendo un menú de historial deslizante.
@@ -53,7 +63,7 @@ El historial completo de cambios, versión por versión, está en las [Releases]
 - Multicálculo: ventana unificadora de todos los cálculos, para que puedas ver la solución de un problema de todas las maneras que elijas.
 - Compatibilidad: evita la selección de métodos incompatibles con la estructura del problema actual.
     Ejemplo: si el problema no tiene exactamente dos variables, el método Gráfico queda deshabilitado automáticamente.
-- Revisión automática de nuevas versiones al abrir la aplicación, con un enlace de descarga si hay una disponible.
+- Revisión automática de nuevas versiones al abrir la aplicación, con un enlace de descarga si hay una disponible (se puede apagar en Ajustes › General).
 - Recordatorio de donación opcional: con el botón "Tal vez más tarde" se oculta por 15 días.
 
 ## Métodos implementados
@@ -96,6 +106,33 @@ En el **Simplex Revisado**, además, cada bloque del tablero lleva un tono suave
 | **Morado Suave** | `🟪` | **Cbᵀ·B⁻¹**. Fila Zj en las columnas de las s. | `220, 218, 244` | `#DCDAF4` |
 | **Rosado** | `🩷` | **Cbᵀ·B⁻¹R**. Valor de Z (fila Zj, columna Sol). | `248, 214, 232` | `#F8D6E8` |
 | **Beige** | `🟫` | **Pj = Cj − Zj**. Fila Pj. | `252, 241, 226` | `#FCF1E2` |
+
+### Paleta para daltonismo
+
+En **Ajustes › Accesibilidad** se puede cambiar la colorimetría por una paleta basada en la de Okabe-Ito, que se distingue con los tipos de daltonismo más comunes (por defecto viene la paleta normal). El **significado** de cada color no cambia; solo el tono:
+
+| Color | Muestra | Reemplaza a / Uso | RGB | HEX |
+| :--- | :---: | :--- | :--- | :--- |
+| **Naranja** | `🟧` | **Naranja**. Pivote o elemento causante, celda que entra (Costos Duales). | `240, 182, 90` | `#F0B65A` |
+| **Amarillo** | `🟨` | **Amarillo**. Fila que sale y columna que entra; celdas cubiertas por líneas (Húngaro). | `248, 238, 150` | `#F8EE96` |
+| **Azul Cielo** | `🟦` | **Verde Claro**. Celdas que cambiaron, ceros candidatos (Húngaro) y celdas que suman θ (Costos Duales). | `170, 215, 245` | `#AAD7F5` |
+| **Verde Azulado** | `🟩` | **Verde Lima**. Factible pero no óptimo (Gráfico y Numérico). | `160, 225, 205` | `#A0E1CD` |
+| **Azul** | `🔵` | **Verde Bosque**. Resultado o asignación óptima. | `0, 114, 178` | `#0072B2` |
+| **Morado** | `🟪` | **Rojo**. Celdas no factibles (Numérico) y celdas que restan θ (Costos Duales). | `232, 186, 214` | `#E8BAD6` |
+
+### Símbolos en los tableros
+
+Con **Símbolos en los tableros** (Ajustes › Accesibilidad, apagado por defecto), cada celda resaltada lleva además un símbolo, para no depender del color:
+
+| Símbolo | Significado |
+| :---: | :--- |
+| ● | Pivote o elemento causante |
+| ▲ / ▼ | Columna o celda que entra / fila que sale |
+| * | Cambió respecto al tablero anterior |
+| ○ | Cero candidato (Húngaro) o factible no óptimo |
+| + / − | Suma θ / resta θ en el circuito (Costos Duales) |
+| ✓ | Óptimo |
+| ✗ | No factible (Numérico) |
 
 Esta misma tabla, junto con el resto de la teoría de cada algoritmo, está disponible dentro de la aplicación desde el botón **(?)** de cada ventana de resultados. La ventana de sensibilidad tiene su propio **(?)** en la barra de título, con la explicación de cada columna.
 

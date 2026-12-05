@@ -34,10 +34,18 @@ import javax.swing.table.DefaultTableModel;
  */
 public final class TableroVista {
 
-    // colorimetría (igual que la tabla del README)
-    static final Color NARANJA = new Color(255, 176, 120);
-    static final Color AMARILLO = new Color(255, 255, 170);
-    static final Color VERDE_CLARO = new Color(200, 255, 200);
+    // colorimetría: ver Colorimetria (paleta normal o para daltonismo, y símbolos)
+    static Color naranja() {
+        return Colorimetria.Significado.PIVOTE.color();
+    }
+
+    static Color amarillo() {
+        return Colorimetria.Significado.INFLUENCIA.color();
+    }
+
+    static Color verdeClaro() {
+        return Colorimetria.Significado.CAMBIO.color();
+    }
 
     /** Bloques del Simplex Revisado (tonos suaves, como en los apuntes). */
     public enum Bloque {
@@ -233,25 +241,33 @@ public final class TableroVista {
             }
 
             // verde claro: cambió respecto al tablero anterior
+            Colorimetria.Significado significado = null;
             if (d.cambio != null && esFilaBase && col >= 0 && col <= n && d.cambio[filaBase][col]) {
-                fondo = VERDE_CLARO;
+                significado = Colorimetria.Significado.CAMBIO;
             }
             // amarillo: fila que sale y columna que entra; naranja: pivote
             boolean filaPiv = d.filaPivote >= 0 && filaBase == d.filaPivote;
             int filaFinalColPiv = d.filaExtra != null ? filaZ + 2 : filaZ + 1;
             boolean colPiv = d.colPivote >= 0 && col == d.colPivote && row <= filaFinalColPiv;
             if (filaPiv || colPiv) {
-                fondo = AMARILLO;
+                significado = Colorimetria.Significado.INFLUENCIA;
             }
             if (filaPiv && colPiv) {
-                fondo = NARANJA;
+                significado = Colorimetria.Significado.PIVOTE;
             }
 
             c.setBackground(fondo);
-            boolean resaltada = fondo.equals(AMARILLO) || fondo.equals(NARANJA) || fondo.equals(VERDE_CLARO)
+            boolean resaltada = significado != null
                     || d.bloqueColumna != null && column >= 2 && column <= n + 2 && !fondo.equals(Tema.campo())
                     && !fondo.equals(Tema.encabezadoTabla());
             c.setForeground(resaltada ? Tema.textoSobreResaltado() : Tema.tinta());
+            Colorimetria.aplicar(this, significado);
+            // símbolos de dirección: ▼ en la variable básica que sale (Xb) y ▲ en el Cj de la columna que entra
+            if (filaPiv && column == 1) {
+                Colorimetria.simbolo(this, Colorimetria.Simbolo.TRIANGULO_ABAJO, Tema.textoSobreResaltado());
+            } else if (row == 0 && d.colPivote >= 0 && col == d.colPivote) {
+                Colorimetria.simbolo(this, Colorimetria.Simbolo.TRIANGULO_ARRIBA, Tema.textoSobreResaltado());
+            }
             return c;
         }
     }

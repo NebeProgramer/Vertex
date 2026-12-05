@@ -38,6 +38,33 @@ public class VentanaSensibilidad extends JDialog {
 
     private final Map<String, String> tooltipsVariables;
 
+    static String contextoParaIA(AnalisisSensibilidad s, String[] vars, String[] restricciones) {
+        StringBuilder texto = new StringBuilder("Informe de análisis de sensibilidad calculado por Vertex.\n")
+                .append("Z óptimo: ").append(f(s.z)).append("\nVariables (valor, costo reducido, coeficiente en Z, aumento permisible, disminución permisible, rango):\n");
+        for (int j = 0; j < vars.length; j++) {
+            texto.append("- ").append(vars[j]).append(": ")
+                    .append(f(s.valor[j])).append(", ")
+                    .append(f(s.costoReducido[j])).append(", ")
+                    .append(f(s.coeficiente[j])).append(", ")
+                    .append(f(s.aumentoCoeficiente[j])).append(", ")
+                    .append(f(s.disminucionCoeficiente[j])).append(", ")
+                    .append(rango(s.coeficiente[j], s.disminucionCoeficiente[j], s.aumentoCoeficiente[j]))
+                    .append('\n');
+        }
+        texto.append("Restricciones (holgura/exceso, precio sombra, lado derecho, aumento permisible, disminución permisible, rango):\n");
+        for (int i = 0; i < restricciones.length; i++) {
+            texto.append("- ").append(restricciones[i]).append(": ")
+                    .append(f(s.holgura[i])).append(", ")
+                    .append(f(s.precioSombra[i])).append(", ")
+                    .append(f(s.ladoDerecho[i])).append(", ")
+                    .append(f(s.aumentoLadoDerecho[i])).append(", ")
+                    .append(f(s.disminucionLadoDerecho[i])).append(", ")
+                    .append(rango(s.ladoDerecho[i], s.disminucionLadoDerecho[i], s.aumentoLadoDerecho[i]))
+                    .append('\n');
+        }
+        return texto.toString();
+    }
+
     public VentanaSensibilidad(java.awt.Window owner, String metodo, AnalisisSensibilidad s,
             String[] nombresVariables, String[] nombresRestricciones) {
         this(owner, metodo, s, nombresVariables, nombresRestricciones, Collections.emptyMap());
@@ -63,6 +90,7 @@ public class VentanaSensibilidad extends JDialog {
     private JPanel encabezado(String metodo, AnalisisSensibilidad s) {
         JPanel p = new JPanel(new GridBagLayout());
         p.setBackground(Tema.acento());
+        p.putClientProperty(Recursos.FONDO_ACENTO, true);
         p.setBorder(BorderFactory.createEmptyBorder(16, 24, 16, 24));
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.gridx = 0;
@@ -95,7 +123,8 @@ public class VentanaSensibilidad extends JDialog {
         ayuda.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
         // la teoría se elige al abrir esta ventana (primal o dual), no al hacer clic
         String teoria = Dualidad.teoria(VentanaAyudaAlgoritmo.TEORIA_SENSIBILIDAD, VentanaAyudaAlgoritmo.TEORIA_SENSIBILIDAD_DUAL);
-        ayuda.addActionListener(e -> new VentanaAyudaAlgoritmo(this, "Análisis de sensibilidad", null, teoria).setVisible(true));
+        ayuda.addActionListener(e -> Recursos.mostrarVentanaUnica(this, "ayudaAlgoritmo", ayuda,
+                () -> new VentanaAyudaAlgoritmo(this, "Análisis de sensibilidad", null, teoria)));
         javax.swing.JMenuBar barra = new javax.swing.JMenuBar();
         barra.add(javax.swing.Box.createHorizontalGlue());
         barra.add(ayuda);
@@ -266,7 +295,7 @@ public class VentanaSensibilidad extends JDialog {
     }
 
     /** "[0, 7.500]" o "[2, ∞)" a partir del valor actual y los cambios permisibles. */
-    private static String rango(double actual, double disminucion, double aumento) {
+    static String rango(double actual, double disminucion, double aumento) {
         String bajo = Double.isInfinite(disminucion) ? "(−∞" : "[" + FormatoNumero.fmt(actual - disminucion);
         String alto = Double.isInfinite(aumento) ? "∞)" : FormatoNumero.fmt(actual + aumento) + "]";
         return bajo + ", " + alto;

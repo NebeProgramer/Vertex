@@ -90,8 +90,14 @@ public class VentanaDonacion extends JDialog {
         getContentPane().add(panelTexto, gbc);
 
         JButton btnDonar = new JButton("Donar");
-        btnDonar.setBackground(new Color(51, 102, 204));
-        btnDonar.setForeground(Color.WHITE);
+        Runnable estiloDonar = () -> {
+            btnDonar.setBackground(Tema.acento());
+            btnDonar.setForeground(Tema.esAltoContraste() ? Tema.acentoTexto() : Color.WHITE);
+            btnDonar.putClientProperty("FlatLaf.style", "hoverBackground: " + Tema.hex(Tema.hoverAcento())
+                    + "; pressedBackground: " + Tema.hex(Tema.presionadoAcento()));
+        };
+        estiloDonar.run();
+        btnDonar.putClientProperty(Recursos.REESTILO, estiloDonar);
         btnDonar.setFont(new Font("Segoe UI", Font.BOLD, 15));
         btnDonar.setFocusPainted(false);
         btnDonar.setPreferredSize(new java.awt.Dimension(160, 40));

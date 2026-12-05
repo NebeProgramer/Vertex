@@ -19,22 +19,67 @@ public final class EtiquetasProblema {
 
     private final Map<String, String> variables;
     private final Map<String, String> restricciones;
+    /**
+     * Transporte y asignación (2.4.0): nombre de cada fila (origen / trabajador) y de cada columna
+     * (destino / tarea), por su número desde 1. Las variables siguen siendo xij.
+     */
+    private final Map<Integer, String> filas;
+    private final Map<Integer, String> columnas;
 
-    private EtiquetasProblema(Map<String, String> variables, Map<String, String> restricciones) {
+    private EtiquetasProblema(Map<String, String> variables, Map<String, String> restricciones,
+            Map<Integer, String> filas, Map<Integer, String> columnas) {
         this.variables = Collections.unmodifiableMap(new LinkedHashMap<>(variables));
         this.restricciones = Collections.unmodifiableMap(new LinkedHashMap<>(restricciones));
+        this.filas = Collections.unmodifiableMap(new java.util.TreeMap<>(filas));
+        this.columnas = Collections.unmodifiableMap(new java.util.TreeMap<>(columnas));
     }
 
     public static EtiquetasProblema vacias() {
-        return new EtiquetasProblema(Collections.emptyMap(), Collections.emptyMap());
+        return new EtiquetasProblema(Collections.emptyMap(), Collections.emptyMap(),
+                Collections.emptyMap(), Collections.emptyMap());
     }
 
     public static EtiquetasProblema crear(Map<String, String> variables, Map<String, String> restricciones) {
+        return crear(variables, restricciones, Collections.emptyMap(), Collections.emptyMap());
+    }
+
+    public static EtiquetasProblema crear(Map<String, String> variables, Map<String, String> restricciones,
+            Map<Integer, String> filas, Map<Integer, String> columnas) {
         Map<String, String> vars = limpiar(variables, false);
         Map<String, String> restr = limpiar(restricciones, true);
+        Map<Integer, String> fil = limpiarIndices(filas);
+        Map<Integer, String> col = limpiarIndices(columnas);
         validarUnicos(vars);
         validarUnicos(restr);
-        return new EtiquetasProblema(vars, restr);
+        validarUnicos(new LinkedHashMap<>(conClaveTexto(fil)));
+        validarUnicos(new LinkedHashMap<>(conClaveTexto(col)));
+        return new EtiquetasProblema(vars, restr, fil, col);
+    }
+
+    /** Las mismas etiquetas de PL general con otros nombres de filas y columnas (transporte / asignación). */
+    public EtiquetasProblema conFilasYColumnas(Map<Integer, String> nuevasFilas, Map<Integer, String> nuevasColumnas) {
+        return crear(variables, restricciones, nuevasFilas, nuevasColumnas);
+    }
+
+    private static Map<Integer, String> limpiarIndices(Map<Integer, String> fuente) {
+        Map<Integer, String> resultado = new java.util.TreeMap<>();
+        if (fuente == null) {
+            return resultado;
+        }
+        for (Map.Entry<Integer, String> e : fuente.entrySet()) {
+            String nombre = e.getValue() == null ? "" : e.getValue().trim();
+            validarNombre(nombre);
+            if (e.getKey() != null && e.getKey() > 0 && !nombre.isEmpty()) {
+                resultado.put(e.getKey(), nombre);
+            }
+        }
+        return resultado;
+    }
+
+    private static Map<String, String> conClaveTexto(Map<Integer, String> fuente) {
+        Map<String, String> r = new LinkedHashMap<>();
+        fuente.forEach((k, v) -> r.put(String.valueOf(k), v));
+        return r;
     }
 
     private static Map<String, String> limpiar(Map<String, String> fuente, boolean esRestriccion) {
@@ -145,7 +190,30 @@ public final class EtiquetasProblema {
                 restrConservadas.put(clave, valor);
             }
         });
-        return new EtiquetasProblema(varsConservadas, restrConservadas);
+        return new EtiquetasProblema(varsConservadas, restrConservadas, filas, columnas);
+    }
+
+    /** Nombre de la fila i (desde 1) de un transporte o asignación, o el predeterminado. */
+    public String nombreFila(int i, String predeterminado) {
+        return filas.getOrDefault(i, predeterminado);
+    }
+
+    /** Nombre de la columna j (desde 1) de un transporte o asignación, o el predeterminado. */
+    public String nombreColumna(int j, String predeterminado) {
+        return columnas.getOrDefault(j, predeterminado);
+    }
+
+    public Map<Integer, String> filas() {
+        return filas;
+    }
+
+    public Map<Integer, String> columnas() {
+        return columnas;
+    }
+
+    /** true si hay algún nombre de fila o columna (transporte / asignación). */
+    public boolean tieneFilasOColumnas() {
+        return !filas.isEmpty() || !columnas.isEmpty();
     }
 
     /** Sustituye solo las identidades visibles del problema editado; conserva el resto de la caché. */
@@ -167,21 +235,43 @@ public final class EtiquetasProblema {
             vars.putAll(nuevas.variables);
             restr.putAll(nuevas.restricciones);
         }
-        return crear(vars, restr);
+        boolean nuevasFilas = nuevas != null && nuevas.tieneFilasOColumnas();
+        return crear(vars, restr, nuevasFilas ? nuevas.filas : filas, nuevasFilas ? nuevas.columnas : columnas);
     }
 
     public JSONObject aJson() {
-        return new JSONObject()
+        JSONObject json = new JSONObject()
                 .put("version", 1)
                 .put("variables", new JSONObject(variables))
                 .put("restricciones", new JSONObject(restricciones));
+        // campos opcionales (2.4.0): un history.json sin ellos se sigue leyendo igual
+        if (!filas.isEmpty()) {
+            json.put("filas", new JSONObject(conClaveTexto(filas)));
+        }
+        if (!columnas.isEmpty()) {
+            json.put("columnas", new JSONObject(conClaveTexto(columnas)));
+        }
+        return json;
     }
 
     public static EtiquetasProblema desdeJson(JSONObject json) {
         if (json == null) {
             return vacias();
         }
-        return crear(aMapa(json.optJSONObject("variables")), aMapa(json.optJSONObject("restricciones")));
+        return crear(aMapa(json.optJSONObject("variables")), aMapa(json.optJSONObject("restricciones")),
+                aMapaIndices(json.optJSONObject("filas")), aMapaIndices(json.optJSONObject("columnas")));
+    }
+
+    private static Map<Integer, String> aMapaIndices(JSONObject json) {
+        Map<Integer, String> resultado = new java.util.TreeMap<>();
+        for (Map.Entry<String, String> e : aMapa(json).entrySet()) {
+            try {
+                resultado.put(Integer.parseInt(e.getKey().trim()), e.getValue());
+            } catch (NumberFormatException ignorada) {
+                // clave que no es un número de fila/columna: se ignora
+            }
+        }
+        return resultado;
     }
 
     private static Map<String, String> aMapa(JSONObject json) {

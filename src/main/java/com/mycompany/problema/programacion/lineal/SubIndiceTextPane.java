@@ -131,8 +131,121 @@ public class SubIndiceTextPane extends JTextPane {
         setCharacterAttributes(normal, false);
         caret.setDot(mark);
         caret.moveDot(dot);
+        // lo que lee un lector de pantalla: "3 x sub 1 más 5 x sub 2", no "3x1+5x2"
+        getAccessibleContext().setAccessibleDescription(descripcionHablada(texto, letraVariable));
         revalidate();
         repaint();
+    }
+
+    /** El texto como se lee en voz alta: x sub 1 1, más, menos, menor o igual... */
+    static String descripcionHablada(String texto, char letra) {
+        if (texto == null || texto.isBlank()) {
+            return "vacío";
+        }
+        return texto.replaceAll("(?i)(" + letra + ")(\\d+)", "$1 sub $2 ")
+                .replace("<=", " menor o igual que ").replace(">=", " mayor o igual que ")
+                .replace("=", " igual a ").replace("+", " más ").replace("-", " menos ")
+                .replace("\n", ". ").replaceAll("\\s+", " ").trim();
+    }
+
+    // ---- validación en vivo: subrayado ondulado en las líneas con error ----
+
+    private final java.util.List<Object> marcasError = new java.util.ArrayList<>();
+    private java.util.Map<Integer, String> erroresPorLinea = java.util.Collections.emptyMap();
+
+    /**
+     * Marca con un subrayado ondulado rojo las líneas con error (clave: número de línea desde 0)
+     * y guarda el motivo para mostrarlo al pasar el mouse. Un mapa vacío quita todas las marcas.
+     */
+    public void setErroresPorLinea(java.util.Map<Integer, String> errores) {
+        for (Object marca : marcasError) {
+            getHighlighter().removeHighlight(marca);
+        }
+        marcasError.clear();
+        erroresPorLinea = errores == null ? java.util.Collections.emptyMap() : new java.util.HashMap<>(errores);
+        javax.swing.text.Element raiz = getDocument().getDefaultRootElement();
+        for (java.util.Map.Entry<Integer, String> e : erroresPorLinea.entrySet()) {
+            if (e.getKey() < 0 || e.getKey() >= raiz.getElementCount()) {
+                continue;
+            }
+            javax.swing.text.Element linea = raiz.getElement(e.getKey());
+            int fin = Math.max(linea.getStartOffset(), Math.min(linea.getEndOffset() - 1, getDocument().getLength()));
+            try {
+                marcasError.add(getHighlighter().addHighlight(linea.getStartOffset(), fin, SUBRAYADO_ERROR));
+            } catch (BadLocationException ignorada) {
+                // la línea cambió mientras tanto: se marca en la próxima revisión
+            }
+        }
+        if (!erroresPorLinea.isEmpty()) {
+            javax.swing.ToolTipManager.sharedInstance().registerComponent(this);
+        }
+        repaint();
+    }
+
+    /** Lleva el cursor al inicio de una línea (0 = la primera) y le da el foco al campo. */
+    public void irALinea(int numeroLinea) {
+        javax.swing.text.Element raiz = getDocument().getDefaultRootElement();
+        if (numeroLinea >= 0 && numeroLinea < raiz.getElementCount()) {
+            javax.swing.text.Element linea = raiz.getElement(numeroLinea);
+            setCaretPosition(Math.min(linea.getEndOffset() - 1, getDocument().getLength()));
+            moveCaretPosition(linea.getStartOffset());
+        }
+        requestFocusInWindow();
+    }
+
+    /** Número de línea (desde 0) en que está el cursor. */
+    public int lineaDelCursor() {
+        return getDocument().getDefaultRootElement().getElementIndex(getCaretPosition());
+    }
+
+    @Override
+    public String getToolTipText(java.awt.event.MouseEvent evento) {
+        if (!erroresPorLinea.isEmpty()) {
+            int posicion = viewToModel2D(evento.getPoint());
+            if (posicion >= 0) {
+                String error = erroresPorLinea.get(getDocument().getDefaultRootElement().getElementIndex(posicion));
+                if (error != null) {
+                    return error;
+                }
+            }
+        }
+        return super.getToolTipText(evento);
+    }
+
+    private static final SubrayadoOndulado SUBRAYADO_ERROR = new SubrayadoOndulado();
+
+    /** Línea en zigzag bajo el texto, como el corrector de un procesador de texto. */
+    private static final class SubrayadoOndulado implements javax.swing.text.Highlighter.HighlightPainter {
+
+        @Override
+        public void paint(java.awt.Graphics g0, int p0, int p1, java.awt.Shape bounds, javax.swing.text.JTextComponent c) {
+            try {
+                java.awt.geom.Rectangle2D a = c.modelToView2D(p0);
+                java.awt.geom.Rectangle2D b = c.modelToView2D(Math.max(p0, p1));
+                if (a == null || b == null) {
+                    return;
+                }
+                int x0 = (int) a.getX();
+                int x1 = Math.max(x0 + 14, (int) b.getMaxX()); // una línea vacía igual se ve marcada
+                // debajo de los subíndices (que bajan más que la letra normal)
+                int y = (int) Math.max(a.getMaxY(), b.getMaxY()) + 1;
+                java.awt.Graphics2D g = (java.awt.Graphics2D) g0.create();
+                g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setColor(Tema.errorSubrayado());
+                g.setStroke(new java.awt.BasicStroke(1.4f));
+                java.awt.geom.Path2D zigzag = new java.awt.geom.Path2D.Double();
+                zigzag.moveTo(x0, y);
+                boolean arriba = true;
+                for (int x = x0 + 3; x <= x1; x += 3) {
+                    zigzag.lineTo(x, arriba ? y - 2 : y);
+                    arriba = !arriba;
+                }
+                g.draw(zigzag);
+                g.dispose();
+            } catch (BadLocationException ignorada) {
+                // posición vieja: se vuelve a pintar en la próxima revisión
+            }
+        }
     }
 
     /** Letra después de la cual los dígitos van como subíndice: 'x' (primal) o 'y' (dual). */

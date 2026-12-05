@@ -20,4 +20,20 @@ public interface MotorIA {
      * modelo las genera en ese orden, y JSONObject no lo conserva).
      */
     String chat(List<JSONObject> mensajes, String esquemaJson) throws IOException, InterruptedException;
+
+    /**
+     * Igual que {@link #chat}, pero va entregando la respuesta a medida que el
+     * modelo la escribe (streaming, 2.4.0): {@code parcial} recibe cada trozo
+     * nuevo. Con {@code esquemaJson} null la respuesta es texto libre (para
+     * explicar resultados o el modo tutor). Por defecto, sin streaming: espera
+     * la respuesta completa y la entrega de una vez.
+     */
+    default String chatStream(List<JSONObject> mensajes, String esquemaJson,
+            java.util.function.Consumer<String> parcial) throws IOException, InterruptedException {
+        String respuesta = chat(mensajes, esquemaJson);
+        if (parcial != null) {
+            parcial.accept(respuesta);
+        }
+        return respuesta;
+    }
 }

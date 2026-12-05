@@ -63,7 +63,7 @@ public class MetodoGrafico extends javax.swing.JFrame implements MetodoPL {
         Recursos.aplicarIcono(this);
         VentanaPrefs.aplicar(this);
         Recursos.instalarAyudaEnBarraTitulo(this, "Método Gráfico",
-                "<html><b>Colorimetría — Gráfico</b><br>&#127811; Verde lima: vértice factible, no óptimo<br>&#127795; Verde bosque: vértice óptimo<br>&#128309; Azul: región factible</html>",
+                "<html><b>Colorimetría — Gráfico</b><br>Verde lima: vértice factible no óptimo<br>Verde bosque: vértice óptimo<br>Azul: región factible</html>",
                 Dualidad.teoria(VentanaAyudaAlgoritmo.TEORIA_GRAFICO, VentanaAyudaAlgoritmo.TEORIA_GRAFICO_DUAL));
         Recursos.envolverEnFondoAzul(this);
         Recursos.modernizarVentana(this);
@@ -378,6 +378,14 @@ public class MetodoGrafico extends javax.swing.JFrame implements MetodoPL {
             txtResultado.setText("No existe región factible para este problema.");
         }
 
+        // descripción en texto del dibujo (2.4.0): para lectores de pantalla o para quien no ve la gráfica
+        String descripcion = grafico.descripcion();
+        grafico.getAccessibleContext().setAccessibleName("Gráfica de las restricciones y la región factible");
+        grafico.getAccessibleContext().setAccessibleDescription(descripcion);
+        if (descripcion != null) {
+            txtResultado.append("\n\n" + descripcion);
+            txtResultado.setCaretPosition(0);
+        }
     }
 
     /**

@@ -64,10 +64,39 @@ public class SelectorTipoZ extends javax.swing.JPanel {
         refrescar();
     }
 
+    /**
+     * Cada índice se usa con el mouse y también con el teclado (2.4.0): se puede enfocar con
+     * Tab / Ctrl + Tab, se activa con Espacio o Enter y muestra un borde mientras tiene el foco.
+     * Alt + D y Alt + M hacen lo mismo desde cualquier parte del Editor (ver PrincipalPage).
+     */
     private void prepararIndice(javax.swing.JLabel etiqueta, java.awt.Font fuente, Runnable accion) {
         etiqueta.setFont(fuente);
         etiqueta.setForeground(Tema.acentoTexto());
         etiqueta.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        etiqueta.setFocusable(true);
+        javax.swing.border.Border sinFoco = javax.swing.BorderFactory.createEmptyBorder(1, 2, 1, 2);
+        etiqueta.setBorder(sinFoco);
+        etiqueta.addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override
+            public void focusGained(java.awt.event.FocusEvent e) {
+                etiqueta.setBorder(javax.swing.BorderFactory.createLineBorder(Tema.foco(), 1));
+            }
+
+            @Override
+            public void focusLost(java.awt.event.FocusEvent e) {
+                etiqueta.setBorder(sinFoco);
+            }
+        });
+        for (int tecla : new int[]{java.awt.event.KeyEvent.VK_SPACE, java.awt.event.KeyEvent.VK_ENTER}) {
+            etiqueta.getInputMap(javax.swing.JComponent.WHEN_FOCUSED)
+                    .put(javax.swing.KeyStroke.getKeyStroke(tecla, 0), "vertex.activarIndice");
+        }
+        etiqueta.getActionMap().put("vertex.activarIndice", new javax.swing.AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                accion.run();
+            }
+        });
         etiqueta.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override
             public void mouseClicked(java.awt.event.MouseEvent e) {
@@ -78,14 +107,26 @@ public class SelectorTipoZ extends javax.swing.JPanel {
 
             @Override
             public void mouseEntered(java.awt.event.MouseEvent e) {
-                etiqueta.setForeground(Tema.acento());
+                etiqueta.setOpaque(true);
+                etiqueta.setBackground(Tema.hoverSecundario());
+                etiqueta.setForeground(Tema.acentoTexto());
+                etiqueta.repaint();
             }
 
             @Override
             public void mouseExited(java.awt.event.MouseEvent e) {
+                etiqueta.setOpaque(false);
+                etiqueta.setBackground(Tema.tarjeta());
                 etiqueta.setForeground(Tema.acentoTexto());
+                etiqueta.repaint();
+                SelectorTipoZ.this.repaint();
             }
         });
+    }
+
+    /** Alterna Max ⇄ Min, como un clic en el subíndice (Alt + M). */
+    public void alternarTipo() {
+        tipoBox.setSelectedIndex(tipoBox.getSelectedIndex() == 0 ? 1 : 0);
     }
 
     public boolean isModoDual() {
@@ -104,9 +145,16 @@ public class SelectorTipoZ extends javax.swing.JPanel {
         subindice.setToolTipText(min ? "Minimizar Z — clic para maximizar" : "Maximizar Z — clic para minimizar");
         superindice.setText(dual ? "D" : "P");
         superindice.setToolTipText(dual
-                ? "Problema dual (variables y) — clic para volver al primal"
-                : "Problema primal (variables x) — clic para pasar al dual");
+                ? "Problema dual — clic para volver al primal"
+                : "Problema primal — clic para pasar al dual");
         letraZ.setToolTipText("Z" + (dual ? "d" : "p") + " " + (min ? "Min" : "Max"));
+        // lo que lee un lector de pantalla: el estado actual y qué pasa al activarlo
+        subindice.getAccessibleContext().setAccessibleName(min ? "Minimizar" : "Maximizar");
+        subindice.getAccessibleContext().setAccessibleDescription(
+                min ? "Cambiar a maximizar" : "Cambiar a minimizar");
+        superindice.getAccessibleContext().setAccessibleName(dual ? "Problema dual" : "Problema primal");
+        superindice.getAccessibleContext().setAccessibleDescription(
+                dual ? "Volver al problema primal" : "Pasar al problema dual");
         revalidate();
         repaint();
     }

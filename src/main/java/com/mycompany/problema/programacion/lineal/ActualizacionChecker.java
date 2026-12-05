@@ -60,7 +60,12 @@ public class ActualizacionChecker {
                     return;
                 }
 
-                String json = obtenerJson(API_URL);
+                // una edición institucional busca en sus propias Releases (o no busca): ver Marca
+                String api = Marca.apiActualizaciones(API_URL);
+                if (api == null) {
+                    return;
+                }
+                String json = obtenerJson(api);
                 String tag = extraerCampo(json, "tag_name");
                 if (tag == null) {
                     return;
@@ -492,7 +497,7 @@ public class ActualizacionChecker {
 
     private static void abrirDescarga() {
         try {
-            Desktop.getDesktop().browse(new URI(LINK_DESCARGA));
+            Desktop.getDesktop().browse(new URI(Marca.descargaActualizaciones(LINK_DESCARGA)));
         } catch (Exception ex) {
             // No se pudo abrir el navegador; no hay mucho más que hacer.
         }

@@ -31,6 +31,7 @@ import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.KeyStroke;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 
 /**
@@ -41,12 +42,23 @@ import javax.swing.SwingWorker;
  */
 public class PantallaTextoLibre extends JPanel {
 
+    interface SeguimientoAnalisis {
+
+        void iniciar(String enunciado);
+
+        void recibirParcial(String respuesta);
+
+        void terminar(String error);
+    }
+
     private static final Color VERDE = new Color(40, 150, 70);
     private static final Color ROJO = new Color(200, 60, 60);
     private static final Color AMBAR = new Color(200, 130, 20);
 
-    private final ClienteOllama motor = new ClienteOllama();
+    /** Se vuelve a crear al comprobar o analizar: así toma la URL y el modelo que se cambien en Ajustes › IA. */
+    private ClienteOllama motor = new ClienteOllama();
     private final Consumer<ResultadoAnalisis> alAnalizar;
+    private final SeguimientoAnalisis seguimiento;
 
     private static final String PLACEHOLDER = "Ej: Una carpintería fabrica mesas y sillas. Cada mesa deja 3 dólares"
             + " de ganancia y cada silla 5. Se pueden fabricar como mucho 4 mesas por día...";
@@ -96,7 +108,24 @@ public class PantallaTextoLibre extends JPanel {
     private SwingWorker<?, ?> trabajoActual;
 
     public PantallaTextoLibre(Consumer<ResultadoAnalisis> alAnalizar) {
+        this(alAnalizar, new SeguimientoAnalisis() {
+            @Override
+            public void iniciar(String enunciado) {
+            }
+
+            @Override
+            public void recibirParcial(String respuesta) {
+            }
+
+            @Override
+            public void terminar(String error) {
+            }
+        });
+    }
+
+    PantallaTextoLibre(Consumer<ResultadoAnalisis> alAnalizar, SeguimientoAnalisis seguimiento) {
         this.alAnalizar = alAnalizar;
+        this.seguimiento = seguimiento;
         setOpaque(false);
         setLayout(new GridBagLayout());
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
@@ -209,7 +238,7 @@ public class PantallaTextoLibre extends JPanel {
         botonAnalizar.setFont(new Font("Segoe UI", Font.BOLD, 16));
         botonAnalizar.setFocusPainted(false);
         botonAnalizar.setPreferredSize(new Dimension(140, 40));
-        botonAnalizar.setToolTipText("Analizar el enunciado (Ctrl+Enter)");
+        botonAnalizar.setToolTipText("Analizar el enunciado");
         botonAnalizar.addActionListener(e -> analizar());
 
         botonLimpiar.setPreferredSize(new Dimension(120, 40));
@@ -223,10 +252,83 @@ public class PantallaTextoLibre extends JPanel {
             }
         });
 
+        botonTutor.setPreferredSize(new Dimension(190, 40));
+        botonTutor.setToolTipText("Te guía para formular el modelo");
+        botonTutor.addActionListener(e -> abrirTutor());
+
         fila.add(botonLimpiar);
+        fila.add(botonTutor);
         fila.add(botonAnalizar);
         fila.add(botonCancelar);
         return fila;
+    }
+
+    // ------------------------------------------------------------------ modo tutor (2.4.0)
+
+    private final JButton botonTutor = crearBotonSecundario("Aprender con tutor");
+    /** El modelo que el estudiante escribió en el Editor (lo da PrincipalPage), para "Revisar mi modelo". */
+    private java.util.function.Supplier<String> modeloDelEditor = () -> null;
+
+    public void setModeloDelEditor(java.util.function.Supplier<String> modeloDelEditor) {
+        this.modeloDelEditor = modeloDelEditor;
+    }
+
+    /**
+     * Modo tutor: la IA guía con preguntas (prompt-tutor.txt) y el estudiante escribe su modelo en
+     * el Editor. Mientras tanto, Vertex arma en segundo plano su propio modelo del enunciado (sin
+     * mostrarlo): "Revisar mi modelo" se lo pasa al tutor junto con el del estudiante para que diga,
+     * en palabras, qué está bien y qué falta.
+     */
+    private void abrirTutor() {
+        String texto = enunciado.getText().trim();
+        if (texto.isEmpty()) {
+            mostrarError("Escribe primero el enunciado del problema.");
+            return;
+        }
+        VentanaConversacionIA tutor = new VentanaConversacionIA(SwingUtilities.getWindowAncestor(this),
+                "Tutor (IA)", com.mycompany.problema.programacion.lineal.ia.ConversacionIA.TUTOR,
+                "El tutor te hace preguntas para que armes tú el modelo. Escribe tus respuestas abajo; cuando "
+                + "tengas el modelo en el Editor, usa \"Revisar mi modelo\".");
+        String[] referencia = {null};
+        new SwingWorker<String, Void>() {
+            @Override
+            protected String doInBackground() throws Exception {
+                ResultadoAnalisis r = new AnalizadorProblema(new ClienteOllama()).analizar(texto);
+                if (r.getProblema() == null || !r.isValido()) {
+                    return null;
+                }
+                org.json.JSONObject p = r.getProblema();
+                StringBuilder sb = new StringBuilder(p.optString("Tipo")).append(" Z = ").append(p.optString("z"));
+                org.json.JSONArray R = p.optJSONArray("R");
+                for (int i = 0; R != null && i < R.length(); i++) {
+                    sb.append('\n').append(R.optString(i));
+                }
+                return sb.toString();
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    referencia[0] = get();
+                } catch (Exception ex) {
+                    referencia[0] = null; // sin referencia, el tutor revisa solo contra el enunciado
+                }
+            }
+        }.execute();
+        tutor.agregarAccion("Revisar mi modelo", "Revisa el modelo que escribí en el Editor.", () -> {
+            String mio = modeloDelEditor.get();
+            if (mio == null || mio.isBlank()) {
+                JOptionPane.showMessageDialog(tutor, "Escribe primero tu modelo en el Editor (Z y las restricciones).",
+                        "Revisar mi modelo", JOptionPane.INFORMATION_MESSAGE);
+                return null;
+            }
+            return "[REVISIÓN]\nEnunciado:\n" + texto + "\n\nModelo del estudiante:\n" + mio
+                    + "\n\nModelo de referencia (solo para ti, no lo muestres):\n"
+                    + (referencia[0] != null ? referencia[0] : "(todavía no está listo: revisa solo contra el enunciado)");
+        });
+        tutor.setVisible(true);
+        SwingUtilities.invokeLater(() -> tutor.enviar("Quiero aprender a modelar este problema.",
+                "Enunciado:\n" + texto + "\n\nGuíame paso a paso para modelarlo. Empieza con la primera pregunta."));
     }
 
     private static JPanel crearTarjeta() {
@@ -241,11 +343,17 @@ public class PantallaTextoLibre extends JPanel {
     /** Botón blanco con borde (el botón por defecto de Vertex es el morado de acción principal). */
     static JButton crearBotonSecundario(String texto) {
         JButton b = new JButton(texto);
-        b.setBackground(Tema.tarjeta());
-        b.setForeground(Tema.tinta());
         b.setFocusPainted(false);
-        b.putClientProperty("FlatLaf.style", "hoverBackground: " + Tema.hex(Tema.hoverSecundario()) + "; pressedBackground: "
-                + Tema.hex(Tema.hoverSecundario().darker()) + "; borderColor: " + Tema.hex(Tema.borde()));
+        // se vuelve a aplicar al cambiar de tema en vivo (Recursos.cambiarTemaEnVivo)
+        Runnable estilo = () -> {
+            b.setBackground(Tema.tarjeta());
+            b.setForeground(Tema.tinta());
+            b.putClientProperty("FlatLaf.style", "hoverBackground: " + Tema.hex(Tema.hoverSecundario()) + "; pressedBackground: "
+                    + Tema.hex(Tema.hoverSecundario().darker()) + "; borderColor: " + Tema.hex(Tema.borde()));
+        };
+        estilo.run();
+        b.putClientProperty(Recursos.REESTILO, estilo);
+        b.putClientProperty(Recursos.SECUNDARIO, true);
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         return b;
     }
@@ -260,6 +368,7 @@ public class PantallaTextoLibre extends JPanel {
     }
 
     private void comprobarMotor() {
+        motor = new ClienteOllama(); // URL y modelo actuales de Ajustes › IA
         botonReintentar.setEnabled(false);
         mostrarEstado("Comprobando motor de IA…", Tema.textoSuave());
         new SwingWorker<Integer, Void>() {
@@ -356,6 +465,7 @@ public class PantallaTextoLibre extends JPanel {
     }
 
     private void analizar() {
+        motor = new ClienteOllama(); // URL y modelo actuales de Ajustes › IA
         String texto = enunciado.getText().trim();
         if (texto.isEmpty()) {
             mostrarError("Escribe primero el enunciado del problema.");
@@ -365,9 +475,9 @@ public class PantallaTextoLibre extends JPanel {
         ocupado(true);
         progreso.setVisible(true);
         progreso.setIndeterminate(true);
-        mostrarEstado("Analizando con " + motor.getModelo() + "… (puede tardar unos segundos)", Tema.acento());
-
-        SwingWorker<ResultadoAnalisis, Void> trabajo = new SwingWorker<ResultadoAnalisis, Void>() {
+        mostrarEstado("Analizando con " + motor.getModelo() + "…", Tema.acento());
+        seguimiento.iniciar(texto);
+        SwingWorker<ResultadoAnalisis, String> trabajo = new SwingWorker<ResultadoAnalisis, String>() {
             @Override
             protected ResultadoAnalisis doInBackground() throws Exception {
                 if (!motor.disponible()) {
@@ -376,7 +486,17 @@ public class PantallaTextoLibre extends JPanel {
                 if (!motor.modeloInstalado()) {
                     throw new IllegalStateException("Falta descargar el modelo " + motor.getModelo() + ".");
                 }
-                return new AnalizadorProblema(motor).analizar(texto);
+                if (!Ajustes.iaStreaming()) {
+                    return new AnalizadorProblema(motor).analizar(texto);
+                }
+                return new AnalizadorProblema(motor).analizarConStreaming(texto, trozo -> publish(trozo));
+            }
+
+            @Override
+            protected void process(List<String> trozos) {
+                for (String trozo : trozos) {
+                    seguimiento.recibirParcial(trozo);
+                }
             }
 
             @Override
@@ -386,17 +506,25 @@ public class PantallaTextoLibre extends JPanel {
                 try {
                     ResultadoAnalisis resultado = get();
                     if (resultado.getProblema() == null) {
-                        mostrarError("La IA no devolvió un modelo legible: " + resultado.getError());
+                        String error = "La IA no devolvió un modelo legible: " + resultado.getError();
+                        seguimiento.terminar(error);
+                        mostrarError(error);
                         comprobarMotor();
                         return;
                     }
-                    mostrarEstado("IA lista · " + motor.getModelo(), VERDE);
+                    enunciado.setText("");
+                    seguimiento.terminar(null);
                     alAnalizar.accept(resultado);
+                    mostrarEstado("IA lista · " + motor.getModelo(), VERDE);
                 } catch (CancellationException ex) {
-                    mostrarError("Análisis cancelado.");
+                    String error = "Análisis cancelado.";
+                    seguimiento.terminar(error);
+                    mostrarError(error);
                     comprobarMotor();
                 } catch (InterruptedException | ExecutionException ex) {
-                    mostrarError(causa(ex));
+                    String error = causa(ex);
+                    seguimiento.terminar(error);
+                    mostrarError(error);
                     comprobarMotor();
                 }
             }
@@ -414,7 +542,8 @@ public class PantallaTextoLibre extends JPanel {
         revalidate();
     }
 
-    private static String causa(Exception ex) {
+    /** El motivo de un fallo de la IA en palabras (lo usa también la ventana de conversación). */
+    static String causa(Exception ex) {
         Throwable t = ex instanceof ExecutionException && ex.getCause() != null ? ex.getCause() : ex;
         if (t instanceof java.net.http.HttpTimeoutException) {
             return "La IA tardó demasiado en responder. Prueba con un enunciado más corto o un modelo más liviano.";

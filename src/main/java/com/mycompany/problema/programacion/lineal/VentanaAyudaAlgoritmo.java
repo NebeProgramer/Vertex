@@ -63,6 +63,7 @@ public class VentanaAyudaAlgoritmo extends JDialog {
     private JPanel construirEncabezado(String tituloAlgoritmo) {
         JPanel encabezado = new JPanel(new GridBagLayout());
         encabezado.setBackground(Tema.acento());
+        encabezado.putClientProperty(Recursos.FONDO_ACENTO, true);
         encabezado.setBorder(BorderFactory.createEmptyBorder(18, 24, 18, 24));
 
         GridBagConstraints gbc = new GridBagConstraints();
@@ -96,8 +97,13 @@ public class VentanaAyudaAlgoritmo extends JDialog {
         editor.setOpaque(true);
         editor.setBackground(Tema.tarjeta());
         editor.setBorder(BorderFactory.createEmptyBorder(20, 26, 20, 26));
-        editor.setText(construirHtml(colorimetriaHtml, teoriaHtml));
-        editor.setCaretPosition(0);
+        Runnable actualizarHtml = () -> {
+            int posicion = editor.getCaretPosition();
+            editor.setText(construirHtml(colorimetriaHtml, teoriaHtml));
+            editor.setCaretPosition(Math.min(posicion, editor.getDocument().getLength()));
+        };
+        actualizarHtml.run();
+        editor.putClientProperty(Recursos.REESTILO, actualizarHtml);
 
         JScrollPane scroll = new JScrollPane(editor);
         scroll.setBorder(BorderFactory.createEmptyBorder());
@@ -164,13 +170,42 @@ public class VentanaAyudaAlgoritmo extends JDialog {
 
     private static final String TABLA = "border=\"1\" cellpadding=\"6\" cellspacing=\"0\"";
 
+    /** Ayuda de la ventana Explicar (IA). */
+    public static final String TEORIA_EXPLICAR_IA =
+            "<h3>Qué hace Explicar (IA)</h3>"
+            + "<p>Envía al modelo de IA el método, el tablero o resumen que estás viendo y el contexto del problema. "
+            + "La respuesta busca explicar ese paso con palabras; puedes hacer preguntas de seguimiento.</p>"
+            + "<div class='nota'>La explicación la genera una IA y puede equivocarse. Comprueba los cálculos "
+            + "y las conclusiones contra el tablero y la teoría del método, disponible en el botón (?) de su ventana.</div>";
+
+    /** Ayuda del tutor de Texto libre. */
+    public static final String TEORIA_TUTOR_IA =
+            "<h3>Cómo funciona el tutor</h3>"
+            + "<p>El tutor guía la formulación con preguntas para que identifiques las variables, el objetivo y las "
+            + "restricciones. No reemplaza tu razonamiento ni valida por sí solo que el modelo sea correcto.</p>"
+            + "<p>Escribe el modelo en el Editor y usa <b>Revisar mi modelo</b> para recibir observaciones. "
+            + "Puedes seguir conversando y corregirlo antes de calcular.</p>"
+            + "<div class='nota'>Las respuestas son generadas por una IA y pueden contener errores. Verifica el "
+            + "modelo con el enunciado y las reglas de programación lineal.</div>";
+
+    /** Ayuda contextual para la ventana que reúne varios cálculos. */
+    public static final String TEORIA_MULTICALCULOS =
+            "<h3>Comparar resultados</h3>"
+            + "<p>Esta ventana reúne los resultados de los métodos seleccionados. Usa <b>Anterior</b> y "
+            + "<b>Siguiente</b> o las flechas <b>← / →</b> para cambiar de método y comparar sus tableros. "
+            + "Usa <b>Ctrl + ← / →</b> para cambiar el paso del método actual, si tiene varios.</p>"
+            + "<p>MultiCálculos es un visor y no incluye la teoría de cada algoritmo ni el análisis de sensibilidad. "
+            + "Para consultar la teoría (?) o la sensibilidad cuando esté disponible, resuelve ese método por "
+            + "separado desde el Editor.</p>";
+
     /** Ayuda contextual del diálogo de personalización de nombres. */
     public static final String TEORIA_PERSONALIZACION =
             "<h3>Etiquetas de presentación</h3>"
-            + "<p>Los nombres personalizados solo cambian cómo se muestran las variables y restricciones. "
-            + "No alteran las expresiones, los coeficientes ni los resultados del problema.</p>"
+            + "<p>En PL general, Personalizar cambia cómo se muestran las variables y restricciones; en transporte "
+            + "y asignación, permite nombrar filas y columnas. Son etiquetas: no alteran las expresiones, los "
+            + "coeficientes ni los resultados. Los métodos muestran las etiquetas que les corresponden.</p>"
             + "<p>Deja un campo vacío para conservar el identificador o nombre predeterminado. Al pasar el mouse "
-            + "sobre una variable personalizada en un resultado, Vertex muestra su identificador técnico.</p>"
+            + "sobre una etiqueta en un resultado, Vertex muestra el identificador técnico.</p>"
             + "<h3>Identidad de las restricciones</h3>"
             + "<p>La etiqueta pertenece a la expresión normalizada de la restricción, no a su número de fila. "
             + "Por eso al reordenar filas o cortar una restricción y pegarla en otra posición, la etiqueta "
@@ -185,6 +220,66 @@ public class VentanaAyudaAlgoritmo extends JDialog {
             + "no representa una decisión real.</p>"
             + "<p>Pasa el mouse sobre la etiqueta auxiliar del tablero para consultar su descripción completa "
             + "y la restricción a la que pertenece.</p>";
+
+    /** Ayuda (?) de la ventana de Ajustes: qué hace cada ajuste y a quién va dirigido. */
+    public static final String TEORIA_AJUSTES =
+            "<p>Vertex guarda cada ajuste en tu equipo y lo recuerda la próxima vez que lo abras. Los cambios se "
+            + "aplican al momento, salvo los que dicen lo contrario. <b>Restablecer</b> (en General) devuelve todo "
+            + "a como venía, sin tocar tu historial.</p>"
+            + "<h3>Apariencia</h3>"
+            + "<table " + TABLA + "><tr><th>Ajuste</th><th>Qué hace</th><th>Para quién</th></tr>"
+            + "<tr><td><b>Tema</b><br><i>Por defecto: claro</i></td><td><i>Claro</i>, <i>Oscuro</i> o <i>Alto contraste</i> (fondo negro, texto "
+            + "blanco, enlaces y foco en amarillo, bordes marcados).</td><td>Oscuro: para estudiar de noche o "
+            + "si la luz cansa la vista. Alto contraste: para baja visión o pantallas con mucho reflejo.</td></tr>"
+            + "<tr><td><b>Letra del resumen</b><br><i>Por defecto: 13</i></td><td>Tamaño del texto del resumen de cada paso (solución, Z, "
+            + "factible, óptimo). Es el mismo que cambias con Ctrl + rueda.</td><td>Quien necesita leer los "
+            + "resultados más grandes, o proyectarlos en clase.</td></tr>"
+            + "<tr><td><b>Escala de la interfaz</b><br><i>Por defecto: 100 %</i></td><td>Agranda toda la ventana: letras, botones y tablas "
+            + "(100 % a 175 %), por encima de la escala de Windows. <b>Se aplica al volver a abrir Vertex.</b></td>"
+            + "<td>Baja visión, pantallas pequeñas con mucha resolución, o presentaciones.</td></tr></table>"
+            + "<h3>Accesibilidad</h3>"
+            + "<table " + TABLA + "><tr><th>Ajuste</th><th>Qué hace</th><th>Para quién</th></tr>"
+            + "<tr><td><b>Paleta para daltonismo</b><br><i>Por defecto: apagada</i></td><td>Cambia los colores de los tableros por una paleta "
+            + "que se distingue con los tipos de daltonismo más comunes (deuteranopia, protanopia y tritanopia). "
+            + "El significado de cada color no cambia.</td><td>Personas con daltonismo, o quien imprime en "
+            + "blanco y negro.</td></tr>"
+            + "<tr><td><b>Símbolos en los tableros</b><br><i>Por defecto: apagados</i></td><td>Además del color, cada celda resaltada lleva un "
+            + "símbolo en la esquina: &#9679; pivote, &#9650; columna que entra, &#9660; fila que sale, + y "
+            + "&minus; en el circuito de transporte, &#10003; óptimo, &#10007; no factible.</td><td>Quien no "
+            + "distingue colores, y quien usa lector de pantalla o impresiones.</td></tr>"
+            + "<tr><td><b>Tooltips que duran más</b><br><i>Por defecto: apagado</i></td><td>Los mensajes que salen al pasar el mouse se "
+            + "quedan un minuto en vez de unos segundos. Ctrl + F1 muestra el del control enfocado.</td>"
+            + "<td>Quien lee despacio, usa lupa o se mueve con el teclado.</td></tr>"
+            + "<tr><td><b>Seguir el alto contraste de Windows</b><br><i>Por defecto: encendido</i></td><td>Si Windows está en alto contraste, "
+            + "Vertex se abre en su tema de alto contraste aunque hayas elegido otro.</td><td>Quien ya usa el "
+            + "alto contraste en todo su equipo.</td></tr></table>"
+            + "<h3>Editor</h3>"
+            + "<table " + TABLA + "><tr><th>Ajuste</th><th>Qué hace</th><th>Para quién</th></tr>"
+            + "<tr><td><b>Validación en vivo</b><br><i>Por defecto: encendida</i></td><td>Mientras escribes, subraya en rojo la línea de Z o la "
+            + "restricción que tiene un error; al pasar el mouse dice cuál es. Espera a que dejes de escribir y "
+            + "no marca la línea en la que estás.</td><td>Quien está aprendiendo a escribir modelos, o quiere "
+            + "ver el error antes de calcular.</td></tr>"
+            + "<tr><td><b>Autocompletar con Tab</b><br><i>Por defecto: encendido</i></td><td>Tab escribe lo siguiente: después de un número "
+            + "pone la variable que sigue (3 &rarr; 3x2), después de la x pone su número, y después de un "
+            + "término completo pone +. En las restricciones, la variable que sigue es la siguiente de Z que "
+            + "todavía no está en esa línea.</td><td>Quien escribe problemas grandes (como un transporte con "
+            + "muchas xij) y quiere ir más rápido.</td></tr></table>"
+            + "<h3>IA</h3>"
+            + "<table " + TABLA + "><tr><th>Ajuste</th><th>Qué hace</th><th>Para quién</th></tr>"
+            + "<tr><td><b>URL y modelo</b><br><i>Por defecto: http://localhost:11434 y qwen2.5:3b</i></td><td>Dónde está Ollama (por defecto en tu propio equipo, "
+            + "http://localhost:11434) y qué modelo usa (por defecto qwen2.5:3b). <b>Probar conexión</b> revisa "
+            + "que responda.</td><td>Quien instaló otro modelo (por ejemplo uno más preciso) u Ollama en otro "
+            + "equipo de la red.</td></tr>"
+            + "<tr><td><b>Respuesta en streaming</b><br><i>Por defecto: encendida</i></td><td>Muestra la respuesta de la IA mientras la escribe, "
+            + "en vez de esperar a que termine.</td><td>Equipos lentos, donde la respuesta tarda: así sabes que "
+            + "está avanzando.</td></tr></table>"
+            + "<h3>General</h3>"
+            + "<table " + TABLA + "><tr><th>Ajuste</th><th>Qué hace</th><th>Para quién</th></tr>"
+            + "<tr><td><b>Buscar actualizaciones</b><br><i>Por defecto: encendido</i></td><td>Al abrir Vertex, revisa en GitHub si hay una "
+            + "versión nueva y te avisa.</td><td>Apágalo si usas Vertex sin internet o en un equipo donde no "
+            + "puedes instalar.</td></tr></table>"
+            + "<h3>Atajos de teclado</h3>"
+            + Atajos.tablaHtml(TABLA);
 
     /** Ayuda (?) de la ventana principal: cómo formular un problema y escribirlo en Vertex. */
     public static final String TEORIA_FORMULACION =
@@ -289,9 +384,10 @@ public class VentanaAyudaAlgoritmo extends JDialog {
             + "<li>La no negatividad (x<sub>j</sub> &ge; 0) ya está incluida: no hace falta escribirla.</li>"
             + "<li>Las variables pueden llamarse como quieras (x1, x10, x23...). Para asignación y transporte se "
             + "usa doble índice x<sub>ij</sub>: x<sub>11</sub>, x<sub>12</sub>...</li>"
-            + "<li>En PL general, <b>Personalizar</b> permite poner nombres visibles a variables y restricciones. "
-            + "Son etiquetas: no cambian el modelo. El identificador técnico de una variable personalizada se "
-            + "consulta con el mouse. Húngaro y Costos Duales/Vogel no usan estas etiquetas.</li>"
+            + "<li><b>Personalizar</b> permite poner nombres visibles a variables y restricciones en PL general, "
+            + "y a filas y columnas en transporte y asignación. Son etiquetas: no cambian el modelo. Los resultados "
+            + "muestran las etiquetas que corresponden al método; al pasar el mouse se puede consultar el "
+            + "identificador técnico.</li>"
             + "<li>¿Tienes el enunciado en texto? La pestaña <b>Texto libre (IA)</b> puede formularlo por ti; "
             + "revisa siempre el modelo antes de calcular.</li>"
             + "</ul>";

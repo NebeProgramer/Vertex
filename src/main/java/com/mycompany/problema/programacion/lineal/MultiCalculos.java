@@ -12,6 +12,7 @@ import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JMenuBar;
 import javax.swing.JPanel;
 import javax.swing.SwingConstants;
 import javax.swing.WindowConstants;
@@ -52,6 +53,7 @@ public class MultiCalculos extends JFrame {
         setResizable(true);
         Recursos.aplicarIcono(this);
         VentanaPrefs.aplicar(this);
+        instalarAyuda();
 
         for (int i = 0; i < metodos.size(); i++) {
             JFrame ventana = (JFrame) metodos.get(i);
@@ -60,6 +62,8 @@ public class MultiCalculos extends JFrame {
 
         JButton btnAnterior = new JButton("\u2039 Anterior");
         JButton btnSiguiente = new JButton("Siguiente \u203A");
+        btnAnterior.setToolTipText("Método anterior (←)");
+        btnSiguiente.setToolTipText("Método siguiente (→)");
         lblNombre.setFont(new Font("Segoe UI", Font.BOLD, 15));
         lblNombre.setForeground(tinta);
 
@@ -84,11 +88,63 @@ public class MultiCalculos extends JFrame {
 
         mostrarIndice(0);
         pack();
+        instalarNavegacionTeclado();
+    }
+
+    private void instalarAyuda() {
+        JButton ayuda = new JButton("(?)");
+        ayuda.putClientProperty("JButton.buttonType", "toolBarButton");
+        ayuda.setFocusable(false);
+        ayuda.setForeground(Tema.tinta());
+        ayuda.setToolTipText("Qué puedes consultar en esta ventana");
+        ayuda.getAccessibleContext().setAccessibleName("Ayuda de resultados de varios métodos");
+        ayuda.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        ayuda.addActionListener(e -> Recursos.mostrarVentanaUnica(this, "ayudaAlgoritmo", ayuda,
+                () -> new VentanaAyudaAlgoritmo(this, "Resultados de varios métodos", null,
+                        VentanaAyudaAlgoritmo.TEORIA_MULTICALCULOS)));
+        JMenuBar barra = new JMenuBar();
+        barra.add(javax.swing.Box.createHorizontalGlue());
+        barra.add(ayuda);
+        setJMenuBar(barra);
+        getRootPane().registerKeyboardAction(e -> ayuda.doClick(),
+                javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_F1, 0),
+                javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
     }
 
     private void mostrarIndice(int i) {
         indice = i;
         cards.show(panelCards, String.valueOf(i));
         lblNombre.setText((i + 1) + "/" + metodos.size() + "  \u2014  " + nombres.get(i));
+    }
+
+    private void instalarNavegacionTeclado() {
+        java.awt.KeyEventDispatcher navegador = evento -> {
+            if (evento.getID() != java.awt.event.KeyEvent.KEY_PRESSED || evento.isConsumed()
+                    || !isActive() || evento.isAltDown() || evento.isMetaDown() || evento.isShiftDown()) {
+                return false;
+            }
+            int tecla = evento.getKeyCode();
+            if (tecla != java.awt.event.KeyEvent.VK_LEFT && tecla != java.awt.event.KeyEvent.VK_RIGHT) {
+                return false;
+            }
+            boolean siguiente = tecla == java.awt.event.KeyEvent.VK_RIGHT;
+            if (evento.isControlDown()) {
+                JFrame ventanaActual = (JFrame) metodos.get(indice);
+                JButton paso = Recursos.buscarBoton(ventanaActual.getContentPane(),
+                        siguiente ? "Siguiente" : "Anterior");
+                Recursos.pulsarSiActivo(paso);
+            } else {
+                mostrarIndice((indice + (siguiente ? 1 : metodos.size() - 1)) % metodos.size());
+            }
+            evento.consume();
+            return true;
+        };
+        java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(navegador);
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosed(java.awt.event.WindowEvent e) {
+                java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(navegador);
+            }
+        });
     }
 }

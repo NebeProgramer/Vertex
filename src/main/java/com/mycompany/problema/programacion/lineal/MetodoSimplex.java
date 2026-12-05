@@ -23,7 +23,7 @@ import com.mycompany.problema.programacion.lineal.parser.ParserLP;
  *
  * @author PC-ANDERSON
  */
-public class MetodoSimplex extends javax.swing.JFrame implements MetodoPL {
+public class MetodoSimplex extends javax.swing.JFrame implements MetodoPL, ProveedorSensibilidadIA {
 
     // ---- estado del algoritmo ----
     private final List<double[][]> tableros = new ArrayList<>();
@@ -78,7 +78,7 @@ public class MetodoSimplex extends javax.swing.JFrame implements MetodoPL {
         Recursos.aplicarIcono(this);
         VentanaPrefs.aplicar(this);
         Recursos.instalarAyudaEnBarraTitulo(this, "Simplex",
-                "<html><b>Colorimetría — Simplex</b><br>&#128992; Naranja: celda pivote<br>&#128993; Amarillo: fila y columna del pivote<br>&#128994; Verde: números afectados por el cambio de variable</html>",
+                "<html><b>Colorimetría — Simplex</b><br>Naranja: pivote<br>Amarillo: fila que sale y columna que entra<br>Verde claro: cambió respecto al tablero anterior</html>",
                 Dualidad.teoria(VentanaAyudaAlgoritmo.TEORIA_SIMPLEX, VentanaAyudaAlgoritmo.TEORIA_SIMPLEX_DUAL));
         Recursos.agregarBotonBarraTitulo(this, "Sensibilidad",
                 "Precios sombra, holguras y rangos de la solución óptima", this::mostrarSensibilidad);
@@ -403,20 +403,38 @@ public class MetodoSimplex extends javax.swing.JFrame implements MetodoPL {
     private int[] sensBase;
 
     /** Abre las tablas de sensibilidad de la solución óptima (botón de la barra de título). */
-    private void mostrarSensibilidad() {
+    @Override
+    public com.mycompany.problema.programacion.lineal.algoritmos.AnalisisSensibilidad analisisSensibilidad() {
+        return sensBase == null ? null
+                : com.mycompany.problema.programacion.lineal.algoritmos.AnalisisSensibilidad.calcular(
+                        sensC, sensA, sensB, esMin, sensBase);
+    }
+
+    @Override
+    public String[] nombresVariablesSensibilidadIA() {
+        return java.util.Arrays.copyOf(varNames, numVars);
+    }
+
+    @Override
+    public String[] nombresRestriccionesSensibilidadIA() {
+        String[] restricciones = new String[sensB.length];
+        for (int i = 0; i < restricciones.length; i++) {
+            restricciones[i] = presentacion.nombreRestriccion(i);
+        }
+        return restricciones;
+    }
+
+    private void mostrarSensibilidad(javax.swing.JButton boton) {
         if (sensBase == null) {
             javax.swing.JOptionPane.showMessageDialog(this, "Todavía no hay una solución óptima que analizar.",
                     "Sensibilidad", javax.swing.JOptionPane.INFORMATION_MESSAGE);
             return;
         }
         com.mycompany.problema.programacion.lineal.algoritmos.AnalisisSensibilidad s
-                = com.mycompany.problema.programacion.lineal.algoritmos.AnalisisSensibilidad.calcular(sensC, sensA, sensB, esMin, sensBase);
-        String[] restricciones = new String[sensB.length];
-        for (int i = 0; i < restricciones.length; i++) {
-            restricciones[i] = presentacion.nombreRestriccion(i);
-        }
-        new VentanaSensibilidad(this, "Simplex", s, java.util.Arrays.copyOf(varNames, numVars), restricciones,
-                presentacion.tooltipsVariables()).setVisible(true);
+                = analisisSensibilidad();
+        Recursos.mostrarVentanaUnica(this, "sensibilidad", boton, () -> new VentanaSensibilidad(this, "Simplex", s,
+                nombresVariablesSensibilidadIA(), nombresRestriccionesSensibilidadIA(),
+                presentacion.tooltipsVariables()));
     }
 
     public double getZOptimo() {

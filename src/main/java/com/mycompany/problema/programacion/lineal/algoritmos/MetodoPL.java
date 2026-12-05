@@ -38,4 +38,11 @@ public interface MetodoPL {
     default void setPresentacionProblema(
             com.mycompany.problema.programacion.lineal.PresentacionProblema presentacion) {
     }
+
+    /**
+     * Nombres de filas (orígenes / trabajadores) y columnas (destinos / tareas) de Personalizar
+     * (2.4.0). Llamar antes de {@link #resolver}. Solo lo usan Húngaro y Costos Duales.
+     */
+    default void setEtiquetas(com.mycompany.problema.programacion.lineal.parser.EtiquetasProblema etiquetas) {
+    }
 }

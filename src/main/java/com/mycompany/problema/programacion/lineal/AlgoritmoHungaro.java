@@ -30,10 +30,6 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
 
     private static final double EPS = 1e-9;
 
-    private static final Color COLOR_LINEA = new Color(255, 255, 170);
-    private static final Color COLOR_ASIGNADO = new Color(200, 255, 200);
-    private static final Color COLOR_OPTIMO = new Color(40, 150, 70);
-    private static final Color COLOR_CAUSANTE = new Color(255, 176, 120);
 
     private int numInter = 1;
     private final List<double[][]> matricesPasos = new ArrayList<>();
@@ -50,6 +46,41 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
     private String resultadoTexto;
     private int[][] auxMatActual;
 
+    /** Nombres de filas y columnas de Personalizar (2.4.0); vacías = "Origen i" / "Destino j". */
+    private com.mycompany.problema.programacion.lineal.parser.EtiquetasProblema etiquetas
+            = com.mycompany.problema.programacion.lineal.parser.EtiquetasProblema.vacias();
+
+    @Override
+    public void setEtiquetas(com.mycompany.problema.programacion.lineal.parser.EtiquetasProblema etiquetas) {
+        this.etiquetas = etiquetas == null
+                ? com.mycompany.problema.programacion.lineal.parser.EtiquetasProblema.vacias() : etiquetas;
+    }
+
+    /** Nombre de la fila i (desde 0): el de Personalizar o "Origen i+1". */
+    private String fila(int i) {
+        return etiquetas.nombreFila(i + 1, "Origen " + (i + 1));
+    }
+
+    /** Nombre de la columna j (desde 0): el de Personalizar o "Destino j+1". */
+    private String columna(int j) {
+        return etiquetas.nombreColumna(j + 1, "Destino " + (j + 1));
+    }
+
+    /** Tooltip de una celda de la tabla: el identificador técnico detrás de los nombres personalizados. */
+    private String tooltipCelda(int row, int column) {
+        if (!etiquetas.tieneFilasOColumnas() || row >= filasMatrizActual) {
+            return null;
+        }
+        if (column == 0) {
+            return "Origen " + (row + 1);
+        }
+        if (column <= columnasMatrizActual) {
+            return "x" + (row + 1) + column + ": " + fila(row) + " → " + columna(column - 1)
+                    + "  (Origen " + (row + 1) + " → Destino " + column + ")";
+        }
+        return null;
+    }
+
     @Override
     public void resolver(String FO, String[] R, String tipo) {
         calculos(FO, R, tipo);
@@ -65,7 +96,7 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
         Recursos.aplicarIcono(this);
         VentanaPrefs.aplicar(this);
         Recursos.instalarAyudaEnBarraTitulo(this, "Algoritmo Húngaro",
-                "<html><b>Colorimetría — Húngaro</b><br>&#128994; Verde claro: ceros candidatos<br>&#128993; Amarillo: celdas no cero cubiertas por las líneas<br>&#128992; Naranja: número que se resta (mínimo de la fila o columna en la reducción; &theta; = menor no cubierto en el ajuste)<br>&#127795; Verde bosque: asignación óptima final</html>",
+                "<html><b>Colorimetría — Húngaro</b><br>Verde claro: ceros candidatos<br>Amarillo: celdas cubiertas<br>Naranja: elemento que se resta<br>Verde bosque: asignación óptima</html>",
                 Dualidad.teoria(VentanaAyudaAlgoritmo.TEORIA_HUNGARO, VentanaAyudaAlgoritmo.TEORIA_HUNGARO_DUAL));
         Recursos.envolverEnFondoAzul(this);
         Recursos.modernizarVentana(this);
@@ -89,21 +120,24 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
                         && columnaMatriz >= 0 && columnaMatriz < auxMatActual[row].length) {
                     marca = auxMatActual[row][columnaMatriz];
                 }
+                Colorimetria.Significado significado;
                 switch (marca) {
-                    case 4: fondo = COLOR_OPTIMO; break;
-                    case 3: fondo = COLOR_CAUSANTE; break;
-                    case 2: fondo = COLOR_ASIGNADO; break;
-                    case 1: fondo = COLOR_LINEA; break;
-                    default: fondo = Tema.campo();
+                    case 4: significado = Colorimetria.Significado.OPTIMO; break;
+                    case 3: significado = Colorimetria.Significado.PIVOTE; break;
+                    case 2: significado = Colorimetria.Significado.CANDIDATO; break;
+                    case 1: significado = Colorimetria.Significado.INFLUENCIA; break;
+                    default: significado = null;
                 }
                 // margen "Restado" de los pasos de reducción: con color de encabezado, como en Costos Duales
                 boolean margen = row >= filasMatrizActual || column > columnasMatrizActual;
                 if (margen) {
+                    significado = null;
                     fondo = Tema.encabezadoTabla();
                 }
                 c.setBackground(fondo);
-                c.setForeground(fondo.equals(COLOR_OPTIMO) ? Color.WHITE
-                        : fondo.equals(Tema.campo()) || margen ? Tema.tinta() : Tema.textoSobreResaltado());
+                c.setForeground(Tema.tinta());
+                Colorimetria.aplicar(this, significado);
+                setToolTipText(tooltipCelda(row, column));
                 c.setFont(table.getFont().deriveFont(marca == 4 || margen ? Font.BOLD : Font.PLAIN));
                 return c;
             }
@@ -283,7 +317,7 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
             int j = asignacion[i];
             double costo = ZmatOrigin[i][j];
             total += costo;
-            sb.append("Origen ").append(i + 1).append(" → Destino ").append(j + 1)
+            sb.append(fila(i)).append(" → ").append(columna(j))
                     .append("  (costo ").append(fmt(costo)).append(")\n");
         }
         sb.append("Total = ").append(fmt(total));
@@ -510,9 +544,9 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
         columnasMatrizActual = columnas;
 
         String[] nombresColumnas = new String[columnas + 1 + (restaFila != null ? 1 : 0)];
-        nombresColumnas[0] = "Origen";
+        nombresColumnas[0] = etiquetas.tieneFilasOColumnas() ? "Origen / Destino" : "Origen";
         for (int j = 0; j < columnas; j++) {
-            nombresColumnas[j + 1] = "Destino " + (j + 1);
+            nombresColumnas[j + 1] = columna(j);
         }
         if (restaFila != null) {
             nombresColumnas[columnas + 1] = "Restado";
@@ -520,7 +554,7 @@ public class AlgoritmoHungaro extends javax.swing.JFrame implements MetodoPL {
 
         Object[][] datos = new Object[mat.length + (restaColumna != null ? 1 : 0)][nombresColumnas.length];
         for (int i = 0; i < mat.length; i++) {
-            datos[i][0] = "Origen " + (i + 1);
+            datos[i][0] = fila(i);
             for (int j = 0; j < columnas; j++) {
                 datos[i][j + 1] = fmt(mat[i][j]);
             }

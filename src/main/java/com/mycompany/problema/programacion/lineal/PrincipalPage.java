@@ -45,6 +45,8 @@ public class PrincipalPage extends javax.swing.JFrame {
 
     // Dualidad (2.2.0.1): Z con superíndice P/D y subíndice Max/Min
     private SelectorTipoZ selectorZ;
+    /** (?) de la barra de título, para abrirlo con F1. */
+    private javax.swing.JButton botonAyuda;
     /** El primal que se dualizó, para volver a él tal cual (null si no hay o el dual se editó y se recalculó). */
     private InstantaneaPrimal instantanea;
 
@@ -58,6 +60,9 @@ public class PrincipalPage extends javax.swing.JFrame {
      */
     public PrincipalPage() {
         initComponents();
+        if (Marca.hay()) {
+            setTitle(Marca.nombre() + " — Programación Lineal"); // edición institucional
+        }
         // La lista del .form no conoce los métodos nuevos (Simplex Revisado): se arma
         // desde SeleccionMultiAlgoritmo.NOMBRES para que combo y selector coincidan siempre.
         String[] metodos = new String[SeleccionMultiAlgoritmo.NOMBRES.length + 1];
@@ -65,7 +70,7 @@ public class PrincipalPage extends javax.swing.JFrame {
         System.arraycopy(SeleccionMultiAlgoritmo.NOMBRES, 0, metodos, 1, SeleccionMultiAlgoritmo.NOMBRES.length);
         AlgoritmoBox.setModel(new javax.swing.DefaultComboBoxModel<>(metodos));
         Recursos.aplicarIcono(this);
-        Dualidad.setDual(false); // cada ventana principal nueva arranca en el primal (alternarTema restaura el modo)
+        Dualidad.setDual(false); // cada ventana principal nueva arranca en el primal (recrearVentana restaura el modo)
         ObjetiveFunction.setSoloUnaLinea(true);
         ObjetiveFunction.setBackground(Tema.campo());
         jScrollPane3.getViewport().setBackground(Tema.campo());
@@ -74,6 +79,8 @@ public class PrincipalPage extends javax.swing.JFrame {
         instalarFondoTematico();
         instalarMenuHistorial();
         instalarPersonalizacion();
+        instalarEscrituraFluida();
+        instalarAtajos();
         restaurarPosicionVentana();
         addWindowListener(new java.awt.event.WindowAdapter() {
             @Override
@@ -163,6 +170,13 @@ public class PrincipalPage extends javax.swing.JFrame {
         botones.add(botonLimpiar, gbcBoton);
         botones.add(botonPersonalizar, gbcBoton);
         botones.add(CalcButton, gbcBoton);
+        // mnemónicos (Alt + letra subrayada) y nombres para lectores de pantalla
+        botonLimpiar.setMnemonic(java.awt.event.KeyEvent.VK_L);
+        botonPersonalizar.setMnemonic(java.awt.event.KeyEvent.VK_P);
+        CalcButton.setMnemonic(java.awt.event.KeyEvent.VK_C);
+        botonLimpiar.setToolTipText("Borra Z, las restricciones y el algoritmo elegido");
+        CalcButton.setToolTipText("Resolver el problema con el método elegido");
+        CalcButton.getAccessibleContext().setAccessibleDescription("Resolver el problema con el método elegido");
 
         java.awt.GridBagConstraints gbc = new java.awt.GridBagConstraints();
         gbc.gridx = 0;
@@ -423,21 +437,17 @@ public class PrincipalPage extends javax.swing.JFrame {
     private void limpiarEditor() {
         boolean hayTexto = !ObjetiveFunction.getText().trim().isEmpty()
                 || !Restrictions.getText().trim().isEmpty();
-        if (hayTexto) {
-            Object[] opciones = {"Sí, limpiar", "Cancelar"};
-            int opcion = JOptionPane.showOptionDialog(this,
-                    "¿Borrar la función objetivo, las restricciones y el algoritmo elegido?",
-                    "Limpiar", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE,
-                    null, opciones, opciones[1]);
-            if (opcion != 0) {
-                return;
-            }
+        if (hayTexto && !DialogoConfirmacion.mostrar(this, "Limpiar",
+                "¿Borrar la función objetivo, las restricciones y el algoritmo elegido?",
+                "Sí, limpiar", "Cancelar")) {
+            return;
         }
         ObjetiveFunction.setText("");
         Restrictions.setText("");
         etiquetas = EtiquetasProblema.vacias();
         ZType.setSelectedIndex(0);
         instantanea = null;
+        enunciadoDelProblema = null;
         aplicarModo(false);
         seleccionMulti.seleccionarUno(null); // vuelve a "Decide por mi"
         ocultarAvisoIA();
@@ -451,9 +461,15 @@ public class PrincipalPage extends javax.swing.JFrame {
      */
     private void cargarDesdeIA(com.mycompany.problema.programacion.lineal.ia.ResultadoAnalisis resultado) {
         org.json.JSONObject problema = resultado.getProblema();
+        String enunciadoAnalizado = enunciadoDelProblema;
         menuHistorial.inyectar(problema);
+        // inyectar() vacía el enunciado si el modelo aún no está guardado en el historial.
+        enunciadoDelProblema = enunciadoAnalizado;
 
         List<String> avisos = new ArrayList<>(resultado.getAdvertencias());
+        if (problema.has("Etiquetas")) {
+            avisos.add("La IA nombró las variables y restricciones: cámbialos en Personalizar (Ctrl + P).");
+        }
         List<String> marcados = seleccionMulti.getSeleccionados();
         org.json.JSONArray pedidos = problema.optJSONArray("Metodos");
         if (pedidos != null) {
@@ -478,6 +494,92 @@ public class PrincipalPage extends javax.swing.JFrame {
             html.append("<br>• ").append(escaparHtml(aviso));
         }
         mostrarAvisoIA(html.toString(), !resultado.isValido());
+    }
+
+    private void iniciarAnalisisIA(String enunciado) {
+        funcionAntesDeAnalisis = ObjetiveFunction.getText();
+        restriccionesAntesDeAnalisis = Restrictions.getText();
+        tipoAntesDeAnalisis = String.valueOf(ZType.getSelectedItem());
+        enunciadoAntesDeAnalisis = enunciadoDelProblema;
+        enunciadoDelProblema = enunciado;
+        calcularHabilitadoAntesDeAnalisis = CalcButton.isEnabled();
+        funcionParcialRecibida = false;
+        restriccionesParcialesRecibidas = false;
+        ocultarAvisoIA();
+        mostrarPantalla(CARTA_EDITOR);
+        ObjetiveFunction.setEditable(false);
+        Restrictions.setEditable(false);
+        CalcButton.setEnabled(false);
+        ObjetiveFunction.setText(".");
+        Restrictions.setText(".");
+        int[] fase = {1};
+        animacionAnalisisIA = new javax.swing.Timer(350, e -> {
+            fase[0] = fase[0] % 3 + 1;
+            String puntos = ".".repeat(fase[0]);
+            if (!funcionParcialRecibida) {
+                ObjetiveFunction.setText(puntos);
+            }
+            if (!restriccionesParcialesRecibidas) {
+                Restrictions.setText(puntos);
+            }
+        });
+        animacionAnalisisIA.start();
+    }
+
+    private void actualizarAnalisisIA(String respuestaParcial) {
+        if (respuestaParcial.isEmpty()) {
+            funcionParcialRecibida = false;
+            restriccionesParcialesRecibidas = false;
+            ObjetiveFunction.setText(".");
+            Restrictions.setText(".");
+            return;
+        }
+        String z = com.mycompany.problema.programacion.lineal.ia.AnalizadorProblema
+                .valorParcial(respuestaParcial, "z", 0);
+        if (z != null && !z.isEmpty()) {
+            funcionParcialRecibida = true;
+            ObjetiveFunction.setText(z);
+        }
+        List<String> restricciones = new ArrayList<>();
+        for (int i = 0; ; i++) {
+            String restriccion = com.mycompany.problema.programacion.lineal.ia.AnalizadorProblema
+                    .valorParcial(respuestaParcial, "restriccion", i);
+            if (restriccion == null) {
+                break;
+            }
+            if (!restriccion.isEmpty()) {
+                restricciones.add(restriccion);
+            }
+        }
+        if (!restricciones.isEmpty()) {
+            restriccionesParcialesRecibidas = true;
+            Restrictions.setText(String.join("\n", restricciones));
+        }
+    }
+
+    private void terminarAnalisisIA(String error) {
+        if (animacionAnalisisIA != null) {
+            animacionAnalisisIA.stop();
+            animacionAnalisisIA = null;
+        }
+        ObjetiveFunction.setEditable(true);
+        Restrictions.setEditable(true);
+        CalcButton.setEnabled(calcularHabilitadoAntesDeAnalisis);
+        if (error != null) {
+            ObjetiveFunction.setText(funcionAntesDeAnalisis == null ? "" : funcionAntesDeAnalisis);
+            Restrictions.setText(restriccionesAntesDeAnalisis == null ? "" : restriccionesAntesDeAnalisis);
+            if (tipoAntesDeAnalisis != null) {
+                ZType.setSelectedItem(tipoAntesDeAnalisis);
+            }
+            enunciadoDelProblema = enunciadoAntesDeAnalisis;
+            mostrarAvisoIA("<b>No se pudo analizar el enunciado.</b> " + escaparHtml(error), true);
+        }
+        funcionAntesDeAnalisis = null;
+        restriccionesAntesDeAnalisis = null;
+        tipoAntesDeAnalisis = null;
+        enunciadoAntesDeAnalisis = null;
+        funcionParcialRecibida = false;
+        restriccionesParcialesRecibidas = false;
     }
 
     private static String escaparHtml(String s) {
@@ -518,10 +620,10 @@ public class PrincipalPage extends javax.swing.JFrame {
     }
 
     /**
-     * Interruptor ☀ | 🌙 en la barra de título, justo después del título.
-     * FlatLaf dibuja la barra de título y deja embeber una JMenuBar; para que
-     * el botón quede pegado al título (y no antes), el título se dibuja como
-     * etiqueta de la propia barra y se oculta el de FlatLaf.
+     * Engranaje de Ajustes en la barra de título, justo después del título (hasta la 2.3 aquí iba el
+     * interruptor ☀ | 🌙; el tema ahora está en Ajustes › Apariencia, para que la barra no se llene).
+     * FlatLaf dibuja la barra de título y deja embeber una JMenuBar; para que el botón quede pegado al
+     * título (y no antes), el título se dibuja como etiqueta de la propia barra y se oculta el de FlatLaf.
      */
     private void instalarBotonTemaEnBarraTitulo() {
         getRootPane().putClientProperty("JRootPane.titleBarShowTitle", false);
@@ -531,12 +633,13 @@ public class PrincipalPage extends javax.swing.JFrame {
         titulo.setForeground(Tema.tinta());
         titulo.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 6, 0, 10));
 
-        javax.swing.JButton boton = new javax.swing.JButton(new IconoTema(Tema.esOscuro()));
+        javax.swing.JButton boton = new javax.swing.JButton(new IconoEngranaje());
         boton.putClientProperty("JButton.buttonType", "toolBarButton");
         boton.setFocusable(false);
-        boton.setToolTipText(Tema.esOscuro() ? "Cambiar al tema claro" : "Cambiar al tema oscuro");
+        boton.setToolTipText("Ajustes");
+        boton.getAccessibleContext().setAccessibleName("Ajustes");
         boton.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-        boton.addActionListener(e -> alternarTema());
+        boton.addActionListener(e -> abrirAjustes(null));
 
         // (?) a la derecha, como en las ventanas de resultados: cómo formular un problema
         javax.swing.JButton ayuda = new javax.swing.JButton("(?)");
@@ -544,12 +647,18 @@ public class PrincipalPage extends javax.swing.JFrame {
         ayuda.setFocusable(false);
         ayuda.setForeground(Tema.tinta());
         ayuda.setToolTipText("Cómo formular un problema y escribirlo en Vertex");
+        ayuda.getAccessibleContext().setAccessibleName("Ayuda: cómo formular un problema");
+        botonAyuda = ayuda;
         ayuda.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
         // se lee el modo al hacer clic: con D muestra cómo se formula y se lee el problema dual
-        ayuda.addActionListener(e -> new VentanaAyudaAlgoritmo(this,
-                Dualidad.esDual() ? "Formulación del problema dual" : "Formulación de un problema", null,
-                Dualidad.teoria(VentanaAyudaAlgoritmo.TEORIA_FORMULACION, VentanaAyudaAlgoritmo.TEORIA_FORMULACION_DUAL))
-                .setVisible(true));
+        ayuda.addActionListener(e -> {
+            boolean dual = Dualidad.esDual();
+            Recursos.mostrarVentanaUnica(this, "ayudaFormulacion", ayuda,
+                    () -> new VentanaAyudaAlgoritmo(this,
+                            dual ? "Formulación del problema dual" : "Formulación de un problema", null,
+                            Dualidad.teoria(VentanaAyudaAlgoritmo.TEORIA_FORMULACION,
+                                    VentanaAyudaAlgoritmo.TEORIA_FORMULACION_DUAL)));
+        });
 
         javax.swing.JMenuBar barra = new javax.swing.JMenuBar();
         barra.add(titulo);
@@ -560,110 +669,47 @@ public class PrincipalPage extends javax.swing.JFrame {
     }
 
     /**
-     * Ícono del interruptor de tema: sol y luna en una cápsula, con el modo
-     * actual resaltado. Se dibuja a mano (los emoji ☀️🌙 no tienen color en
-     * Swing y la luna puede salir como un cuadro).
+     * Ícono de Ajustes: un engranaje de 8 dientes con un agujero al centro.
+     * Se dibuja a mano para que tome el color del tema (un emoji ⚙ sale sin
+     * color o como un cuadro en Swing).
      */
-    private static final class IconoTema implements javax.swing.Icon {
+    private static final class IconoEngranaje implements javax.swing.Icon {
 
-        private static final int ANCHO = 46;
-        private static final int ALTO = 22;
-        private final boolean oscuro;
-
-        IconoTema(boolean oscuro) {
-            this.oscuro = oscuro;
-        }
+        private static final int LADO = 20;
 
         @Override
         public int getIconWidth() {
-            return ANCHO;
+            return LADO;
         }
 
         @Override
         public int getIconHeight() {
-            return ALTO;
+            return LADO;
         }
 
         @Override
         public void paintIcon(java.awt.Component c, java.awt.Graphics g0, int x, int y) {
             java.awt.Graphics2D g = (java.awt.Graphics2D) g0.create();
             g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
-            g.translate(x, y);
-            // cápsula
-            g.setColor(Tema.borde());
-            g.drawRoundRect(0, 0, ANCHO - 1, ALTO - 1, ALTO, ALTO);
-            // círculo del modo actual: izquierda = claro (sol), derecha = oscuro (luna)
-            int d = ALTO - 4;
-            int cx = oscuro ? ANCHO - d - 2 : 2;
-            g.setColor(Tema.acento());
-            g.fillOval(cx, 2, d, d);
-
-            java.awt.Color activo = java.awt.Color.WHITE;
-            java.awt.Color inactivo = Tema.textoSuave();
-            pintarSol(g, 2 + d / 2.0, ALTO / 2.0, oscuro ? inactivo : activo);
-            pintarLuna(g, ANCHO - 2 - d / 2.0, ALTO / 2.0, oscuro ? activo : inactivo);
-            g.dispose();
-        }
-
-        private static void pintarSol(java.awt.Graphics2D g, double cx, double cy, java.awt.Color color) {
-            g.setColor(color);
-            g.fill(new java.awt.geom.Ellipse2D.Double(cx - 3, cy - 3, 6, 6));
-            g.setStroke(new java.awt.BasicStroke(1.4f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+            g.translate(x + LADO / 2.0, y + LADO / 2.0);
+            java.awt.geom.Area engranaje = new java.awt.geom.Area(new java.awt.geom.Ellipse2D.Double(-6.5, -6.5, 13, 13));
             for (int k = 0; k < 8; k++) {
-                double a = Math.PI / 4 * k;
-                g.draw(new java.awt.geom.Line2D.Double(cx + Math.cos(a) * 5, cy + Math.sin(a) * 5,
-                        cx + Math.cos(a) * 7, cy + Math.sin(a) * 7));
+                java.awt.geom.Area diente = new java.awt.geom.Area(
+                        new java.awt.geom.RoundRectangle2D.Double(-1.8, -9.5, 3.6, 5, 1.2, 1.2));
+                diente.transform(java.awt.geom.AffineTransform.getRotateInstance(Math.PI / 4 * k));
+                engranaje.add(diente);
             }
-        }
-
-        /** Luna creciente: un círculo menos otro desplazado. */
-        private static void pintarLuna(java.awt.Graphics2D g, double cx, double cy, java.awt.Color color) {
-            java.awt.geom.Area luna = new java.awt.geom.Area(new java.awt.geom.Ellipse2D.Double(cx - 6, cy - 6, 12, 12));
-            luna.subtract(new java.awt.geom.Area(new java.awt.geom.Ellipse2D.Double(cx - 2.5, cy - 8, 11, 11)));
-            g.setColor(color);
-            g.fill(luna);
+            engranaje.subtract(new java.awt.geom.Area(new java.awt.geom.Ellipse2D.Double(-2.8, -2.8, 5.6, 5.6)));
+            g.setColor(Tema.tinta());
+            g.fill(engranaje);
+            g.dispose();
         }
     }
 
-    /**
-     * Cambia entre tema claro y oscuro. Los colores de Vertex se leen al
-     * construir cada ventana (ver Tema), así que la ventana principal se
-     * vuelve a crear en el mismo lugar, conservando lo escrito: Z,
-     * restricciones, tipo, algoritmos marcados, el texto libre y la pestaña.
-     * Las ventanas de resultados que ya estén abiertas toman el look and
-     * feel nuevo; las que se abran después, también sus colores.
-     */
-    private void alternarTema() {
-        org.json.JSONObject estado = new org.json.JSONObject()
-                .put("z", ObjetiveFunction.getText())
-                .put("Tipo", String.valueOf(ZType.getSelectedItem()))
-                .put("R", Arrays.asList(Restrictions.getText().split("\\r?\\n", -1)))
-                .put("Metodos", seleccionMulti.getSeleccionados())
-                .put("Etiquetas", etiquetas.aJson());
-        if (Dualidad.esDual()) {
-            estado.put("Modo", com.mycompany.problema.programacion.lineal.algoritmos.Json_History.MODO_DUAL);
-        }
-        InstantaneaPrimal primalGuardado = instantanea;
-        String enunciado = pantallaTextoLibre.getEnunciado();
-        boolean enTextoLibre = tabTexto.isSelected();
-        java.awt.Rectangle limites = getBounds();
-        int estadoVentana = getExtendedState();
-
-        Tema.setOscuro(!Tema.esOscuro());
-        Tema.aplicarLookAndFeel();
-        com.formdev.flatlaf.FlatLaf.updateUI();
-
-        PrincipalPage nueva = new PrincipalPage();
-        nueva.setBounds(limites);
-        nueva.setExtendedState(estadoVentana);
-        nueva.menuHistorial.inyectar(estado); // también restaura el modo P/D
-        nueva.instantanea = primalGuardado;   // inyectar la borra: se devuelve para poder volver al primal
-        nueva.pantallaTextoLibre.setEnunciado(enunciado);
-        nueva.setVisible(true);
-        if (enTextoLibre) {
-            nueva.mostrarPantalla(CARTA_TEXTO);
-        }
-        dispose();
+    /** Abre Ajustes en una categoría (null = la primera). */
+    void abrirAjustes(String categoria) {
+        Recursos.mostrarVentanaUnica(this, "ajustes", Recursos.buscarBotonBarraTitulo(this, "Ajustes"),
+                () -> new VentanaAjustes(this, categoria, this::abrirAjustes));
     }
 
     /** Selector de pantalla tipo segmentado, al lado del logo. */
@@ -693,10 +739,12 @@ public class PrincipalPage extends javax.swing.JFrame {
         b.setFocusPainted(false);
         b.setToolTipText(tooltip);
         b.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-        b.putClientProperty("FlatLaf.style", "background: " + Tema.hex(Tema.tarjeta())
+        Runnable estilo = () -> b.putClientProperty("FlatLaf.style", "background: " + Tema.hex(Tema.tarjeta())
                 + "; foreground: " + Tema.hex(Tema.tinta())
-                + "; selectedBackground: #4438D0; selectedForeground: #FFFFFF;"
+                + "; selectedBackground: " + Tema.hex(Tema.seleccionFondo()) + "; selectedForeground: " + Tema.hex(Tema.seleccionTexto()) + ";"
                 + " hoverBackground: " + Tema.hex(Tema.hoverSecundario()) + "; borderWidth: 0; focusWidth: 0; arc: 8");
+        estilo.run();
+        b.putClientProperty(Recursos.REESTILO, estilo); // se vuelve a aplicar al cambiar de tema en vivo
         return b;
     }
 
@@ -747,6 +795,13 @@ public class PrincipalPage extends javax.swing.JFrame {
         menuHistorial.setAlCargarEtiquetas(cargadas -> {
             etiquetas = cargadas;
         });
+        // un problema del historial con su enunciado lo devuelve a Texto libre (para volver a analizarlo)
+        menuHistorial.setAlCargarEnunciado(enunciado -> {
+            enunciadoDelProblema = enunciado;
+            if (enunciado != null && pantallaTextoLibre != null) {
+                pantallaTextoLibre.setEnunciado(enunciado);
+            }
+        });
         menuHistorial.setAlInyectar(() -> {
             if (!tabEditor.isSelected()) {
                 mostrarPantalla(CARTA_EDITOR);
@@ -789,6 +844,254 @@ public class PrincipalPage extends javax.swing.JFrame {
         actualizarEstadoPersonalizacion();
     }
 
+    // ------------------------------------------------------------------ escritura fluida (2.4.0)
+
+    /** Revisa Z y las restricciones medio segundo después de la última tecla (validación en vivo). */
+    private javax.swing.Timer timerValidacion;
+
+    /**
+     * Tab que autocompleta, validación en vivo y nombres accesibles de los campos del Editor.
+     * Las dos primeras se pueden apagar en Ajustes › Editor; se leen en cada tecla, así que el
+     * cambio se nota sin reabrir la ventana.
+     */
+    private void instalarEscrituraFluida() {
+        for (SubIndiceTextPane campo : new SubIndiceTextPane[]{ObjetiveFunction, Restrictions}) {
+            boolean esZ = campo == ObjetiveFunction;
+            // Tab queda para autocompletar: moverse entre controles es Ctrl + Tab (y Shift + Tab hacia atrás)
+            campo.setFocusTraversalKeys(java.awt.KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS,
+                    java.util.Collections.singleton(javax.swing.KeyStroke.getKeyStroke(
+                            java.awt.event.KeyEvent.VK_TAB, java.awt.event.InputEvent.CTRL_DOWN_MASK)));
+            campo.setFocusTraversalKeys(java.awt.KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, new java.util.HashSet<>(
+                    java.util.Arrays.asList(
+                            javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_TAB, java.awt.event.InputEvent.SHIFT_DOWN_MASK),
+                            javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_TAB,
+                                    java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK))));
+            campo.getInputMap(javax.swing.JComponent.WHEN_FOCUSED)
+                    .put(javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_TAB, 0), "vertex.autocompletar");
+            campo.getActionMap().put("vertex.autocompletar", new javax.swing.AbstractAction() {
+                @Override
+                public void actionPerformed(java.awt.event.ActionEvent e) {
+                    autocompletar(campo, esZ);
+                }
+            });
+            instalarAtajoHistorial(campo);
+            campo.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+                @Override
+                public void insertUpdate(javax.swing.event.DocumentEvent e) {
+                    programarValidacion();
+                }
+
+                @Override
+                public void removeUpdate(javax.swing.event.DocumentEvent e) {
+                    programarValidacion();
+                }
+
+                @Override
+                public void changedUpdate(javax.swing.event.DocumentEvent e) {
+                    // cambios de formato (subíndices): no es texto nuevo
+                }
+            });
+        }
+        // al salir de una línea se revisa enseguida (la línea en la que se escribe no se marca)
+        Restrictions.addCaretListener(new javax.swing.event.CaretListener() {
+            private int lineaAnterior = -1;
+
+            @Override
+            public void caretUpdate(javax.swing.event.CaretEvent e) {
+                int linea = Restrictions.lineaDelCursor();
+                if (linea != lineaAnterior) {
+                    lineaAnterior = linea;
+                    programarValidacion();
+                }
+            }
+        });
+        ObjetiveFunction.addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override
+            public void focusLost(java.awt.event.FocusEvent e) {
+                programarValidacion();
+            }
+        });
+        Restrictions.addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override
+            public void focusLost(java.awt.event.FocusEvent e) {
+                programarValidacion();
+            }
+        });
+        timerValidacion = new javax.swing.Timer(500, e -> validarEnVivo());
+        timerValidacion.setRepeats(false);
+
+        ObjetiveFunction.getAccessibleContext().setAccessibleName("Función objetivo Z");
+        Restrictions.getAccessibleContext().setAccessibleName("Restricciones, una por línea");
+        // Calcular solo escuchaba el clic del mouse: con Espacio, Enter, Alt + C o Ctrl + Enter no hacía nada
+        CalcButton.addActionListener(e -> {
+            if (!(java.awt.EventQueue.getCurrentEvent() instanceof java.awt.event.MouseEvent)) {
+                CalcButtonMouseClicked(null);
+            }
+        });
+    }
+
+    private void instalarAtajoHistorial(SubIndiceTextPane campo) {
+        javax.swing.KeyStroke tecla = javax.swing.KeyStroke.getKeyStroke(
+                java.awt.event.KeyEvent.VK_H, java.awt.event.InputEvent.CTRL_DOWN_MASK);
+        javax.swing.AbstractAction accion = new javax.swing.AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                if (menuHistorial != null) {
+                    menuHistorial.alternar();
+                }
+            }
+        };
+        campo.getInputMap(javax.swing.JComponent.WHEN_FOCUSED).put(tecla, "vertex.historial");
+        campo.getInputMap(javax.swing.JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(tecla, "vertex.historial");
+        campo.getActionMap().put("vertex.historial", accion);
+
+        // JTextComponent también consulta su Keymap, donde Ctrl + H suele borrar el carácter anterior.
+        javax.swing.text.Keymap propio = javax.swing.text.JTextComponent.addKeymap(
+                "vertex.historial." + System.identityHashCode(campo), campo.getKeymap());
+        propio.addActionForKeyStroke(tecla, accion);
+        campo.setKeymap(propio);
+    }
+
+    /** Escribe lo que corresponde según lo que hay antes del cursor (ver AutocompletadoTab). */
+    private void autocompletar(SubIndiceTextPane campo, boolean esZ) {
+        if (!Ajustes.autocompletarTab()) {
+            campo.transferFocus(); // apagado: Tab vuelve a moverse al siguiente control
+            return;
+        }
+        try {
+            int posicion = campo.getCaretPosition();
+            javax.swing.text.Element linea = campo.getDocument().getDefaultRootElement()
+                    .getElement(campo.getDocument().getDefaultRootElement().getElementIndex(posicion));
+            String antes = campo.getDocument().getText(linea.getStartOffset(), posicion - linea.getStartOffset());
+            String texto = com.mycompany.problema.programacion.lineal.parser.AutocompletadoTab.completar(
+                    antes, ObjetiveFunction.getText(), Dualidad.letra(), esZ);
+            if (!texto.isEmpty()) {
+                campo.replaceSelection(texto);
+            }
+        } catch (javax.swing.text.BadLocationException ex) {
+            // posición inválida: no se completa nada
+        }
+    }
+
+    private void programarValidacion() {
+        if (timerValidacion != null) {
+            timerValidacion.restart();
+        }
+    }
+
+    /**
+     * Subraya en rojo Z o las restricciones con error (Ajustes › Editor › Validación en vivo). No marca
+     * la línea en la que está el cursor mientras se escribe: se marca al salir de ella o del campo.
+     */
+    private void validarEnVivo() {
+        if (!Ajustes.validacionEnVivo()) {
+            ObjetiveFunction.setErroresPorLinea(Collections.emptyMap());
+            Restrictions.setErroresPorLinea(Collections.emptyMap());
+            return;
+        }
+        java.util.Map<Integer, String> erroresZ = new java.util.HashMap<>();
+        java.util.Map<Integer, String> erroresR = new java.util.HashMap<>();
+        erroresEditor(erroresZ, erroresR);
+        if (ObjetiveFunction.isFocusOwner()) {
+            erroresZ.clear();
+        }
+        if (Restrictions.isFocusOwner()) {
+            erroresR.remove(Restrictions.lineaDelCursor());
+        }
+        ObjetiveFunction.setErroresPorLinea(erroresZ);
+        Restrictions.setErroresPorLinea(erroresR);
+    }
+
+    /** Errores de cada línea del Editor, por número de línea (Z siempre es la línea 0 de su campo). */
+    private void erroresEditor(java.util.Map<Integer, String> erroresZ, java.util.Map<Integer, String> erroresR) {
+        char letra = Dualidad.letra();
+        String fo = ObjetiveFunction.getText();
+        String errorZ = com.mycompany.problema.programacion.lineal.parser.ValidadorLinea.errorFuncionObjetivo(fo, letra);
+        if (errorZ != null) {
+            erroresZ.put(0, errorZ);
+        }
+        java.util.Set<Integer> variablesZ = errorZ == null
+                ? com.mycompany.problema.programacion.lineal.parser.ValidadorLinea.variablesDe(fo, letra) : null;
+        String[] lineas = Restrictions.getText().split("\\r?\\n", -1);
+        for (int i = 0; i < lineas.length; i++) {
+            String error = com.mycompany.problema.programacion.lineal.parser.ValidadorLinea
+                    .errorRestriccion(lineas[i], letra, variablesZ);
+            if (error != null) {
+                erroresR.put(i, error);
+            }
+        }
+    }
+
+    /**
+     * Después de un error al calcular: marca las líneas con error (aunque la validación en vivo esté
+     * apagada) y lleva el cursor a la primera, para que se vea dónde está.
+     */
+    private void senalarError() {
+        java.util.Map<Integer, String> erroresZ = new java.util.TreeMap<>();
+        java.util.Map<Integer, String> erroresR = new java.util.TreeMap<>();
+        erroresEditor(erroresZ, erroresR);
+        ObjetiveFunction.setErroresPorLinea(erroresZ);
+        Restrictions.setErroresPorLinea(erroresR);
+        if (!erroresZ.isEmpty()) {
+            ObjetiveFunction.irALinea(0);
+        } else if (!erroresR.isEmpty()) {
+            Restrictions.irALinea(((java.util.TreeMap<Integer, String>) erroresR).firstKey());
+        }
+    }
+
+    // ------------------------------------------------------------------ atajos de teclado (2.4.0)
+
+    /** Atajos de la ventana principal (la lista completa está en Atajos y en la ayuda de Ajustes). */
+    private void instalarAtajos() {
+        javax.swing.JRootPane raiz = getRootPane();
+        int ventana = javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW;
+        int ctrl = java.awt.event.InputEvent.CTRL_DOWN_MASK;
+        int alt = java.awt.event.InputEvent.ALT_DOWN_MASK;
+        atajo(raiz, java.awt.event.KeyEvent.VK_ENTER, ctrl, ventana, () -> {
+            if (tabEditor == null || tabEditor.isSelected()) {
+                CalcButtonMouseClicked(null);
+            }
+        });
+        atajo(raiz, java.awt.event.KeyEvent.VK_L, ctrl, ventana, () -> {
+            if (tabEditor == null || tabEditor.isSelected()) {
+                limpiarEditor();
+            }
+        });
+        atajo(raiz, java.awt.event.KeyEvent.VK_P, ctrl, ventana, () -> {
+            if (botonPersonalizar != null && botonPersonalizar.isEnabled()) {
+                abrirPersonalizacion();
+            }
+        });
+        atajo(raiz, java.awt.event.KeyEvent.VK_COMMA, ctrl, ventana, () -> abrirAjustes(null));
+        atajo(raiz, java.awt.event.KeyEvent.VK_H, ctrl, ventana, () -> {
+            if (menuHistorial != null) {
+                menuHistorial.alternar();
+            }
+        });
+        atajo(raiz, java.awt.event.KeyEvent.VK_F1, 0, ventana, () -> {
+            if (botonAyuda != null) {
+                botonAyuda.doClick();
+            }
+        });
+        atajo(raiz, java.awt.event.KeyEvent.VK_D, alt, ventana, this::alternarPrimalDual);
+        atajo(raiz, java.awt.event.KeyEvent.VK_M, alt, ventana, () -> {
+            if (selectorZ != null) {
+                selectorZ.alternarTipo();
+            }
+        });
+    }
+
+    private static void atajo(javax.swing.JComponent componente, int tecla, int modificadores, int condicion, Runnable accion) {
+        String nombre = "vertex.atajo." + tecla + "." + modificadores;
+        componente.getInputMap(condicion).put(javax.swing.KeyStroke.getKeyStroke(tecla, modificadores), nombre);
+        componente.getActionMap().put(nombre, new javax.swing.AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                accion.run();
+            }
+        });
+    }
+
     private void actualizarEstadoPersonalizacion() {
         if (botonPersonalizar == null) {
             return;
@@ -825,21 +1128,31 @@ public class PrincipalPage extends javax.swing.JFrame {
             return "Escriba variables de decisión en el problema.";
         }
 
-        boolean compatible = true;
+        // desde la 2.4.0 Húngaro y Costos Duales también se personalizan (filas y columnas): ver esProblemaXij
+        return null;
+    }
+
+    /**
+     * true si el problema se resuelve como matriz de transporte o asignación (Húngaro o Costos
+     * Duales, elegidos a mano o por "Decide por mí"): Personalizar nombra filas y columnas.
+     */
+    private boolean esProblemaXij(String fo, List<String> restricciones) {
+        if (Dualidad.esDual()) {
+            return false;
+        }
         List<String> seleccionados = seleccionMulti.isModoMultiActivo()
                 ? seleccionMulti.getSeleccionados()
                 : Collections.singletonList(String.valueOf(AlgoritmoBox.getSelectedItem()));
         for (String nombre : seleccionados) {
             if (usaMatrizXij(nombre)) {
-                compatible = false;
-                break;
+                return true;
             }
         }
-        if (compatible && !Dualidad.esDual() && seleccionados.contains("Decide por mi")) {
+        if (seleccionados.contains("Decide por mi")) {
             String[] r = restricciones.toArray(new String[0]);
-            compatible = !checkHungaro(r, fo, 0) && !checkCostosDuales(r, fo, 0);
+            return checkHungaro(r, fo, 0) || checkCostosDuales(r, fo, 0);
         }
-        return compatible ? null : "No disponible para Húngaro o Costos Duales.";
+        return false;
     }
 
     static boolean funcionObjetivoCompleta(String fo) {
@@ -881,6 +1194,17 @@ public class PrincipalPage extends javax.swing.JFrame {
         if (variables.isEmpty() || restricciones.isEmpty()) {
             actualizarEstadoPersonalizacion();
             return;
+        }
+        if (esProblemaXij(ObjetiveFunction.getText(), restricciones)) {
+            int[] dim = DialogoPersonalizarMatriz.dimensiones(ObjetiveFunction.getText());
+            if (dim[0] > 0 && dim[1] > 0) {
+                DialogoPersonalizarMatriz matriz = new DialogoPersonalizarMatriz(this, dim[0], dim[1], etiquetas);
+                matriz.setVisible(true);
+                if (matriz.aceptado()) {
+                    etiquetas = matriz.resultado();
+                }
+                return;
+            }
         }
         DialogoPersonalizar dialogo = new DialogoPersonalizar(this, variables, restricciones, etiquetas);
         dialogo.setVisible(true);
@@ -1158,12 +1482,40 @@ public class PrincipalPage extends javax.swing.JFrame {
         javax.swing.JPanel tarjetaLogo = new javax.swing.JPanel(new java.awt.BorderLayout());
         // siempre blanca, también en modo oscuro: los logos de Vertex y ND tienen texto oscuro sobre transparente
         tarjetaLogo.setBackground(java.awt.Color.WHITE);
+        tarjetaLogo.putClientProperty(Recursos.COLOR_FIJO, true); // blanca en todos los temas
         tarjetaLogo.setBorder(javax.swing.BorderFactory.createCompoundBorder(
             javax.swing.BorderFactory.createLineBorder(Tema.borde()),
             javax.swing.BorderFactory.createEmptyBorder(8, 16, 8, 16)));
         tarjetaLogo.add(lblLogo, java.awt.BorderLayout.CENTER);
         String version = Recursos.versionApp();
-        lblLogo.setToolTipText(version != null ? "Vertex " + version : "Vertex");
+        lblLogo.setToolTipText("Acerca de Vertex" + (version != null ? " — " + version : ""));
+        // clic (o Enter / Espacio con el foco) en la tarjeta del logo: ficha "Acerca de Vertex" (2.4.0)
+        tarjetaLogo.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        tarjetaLogo.setToolTipText(lblLogo.getToolTipText());
+        tarjetaLogo.setFocusable(true);
+        tarjetaLogo.getAccessibleContext().setAccessibleName("Acerca de Vertex");
+        java.awt.event.MouseAdapter abrirFicha = new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (javax.swing.SwingUtilities.isLeftMouseButton(e)) {
+                    Recursos.mostrarVentanaUnica(PrincipalPage.this, "acercaDe",
+                            () -> new VentanaAcercaDe(PrincipalPage.this));
+                }
+            }
+        };
+        tarjetaLogo.addMouseListener(abrirFicha);
+        lblLogo.addMouseListener(abrirFicha);
+        for (int tecla : new int[]{java.awt.event.KeyEvent.VK_ENTER, java.awt.event.KeyEvent.VK_SPACE}) {
+            tarjetaLogo.getInputMap(javax.swing.JComponent.WHEN_FOCUSED)
+                    .put(javax.swing.KeyStroke.getKeyStroke(tecla, 0), "vertex.acercaDe");
+        }
+        tarjetaLogo.getActionMap().put("vertex.acercaDe", new javax.swing.AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                Recursos.mostrarVentanaUnica(PrincipalPage.this, "acercaDe",
+                        () -> new VentanaAcercaDe(PrincipalPage.this));
+            }
+        });
         tarjetaLogo.add(crearFirmaMarca(), java.awt.BorderLayout.SOUTH);
         javax.swing.JPanel barraSuperior = new javax.swing.JPanel(new java.awt.FlowLayout(
             java.awt.FlowLayout.LEFT, 16, 16));
@@ -1175,7 +1527,29 @@ public class PrincipalPage extends javax.swing.JFrame {
 
         // Dos pantallas en la misma ventana: el Editor de siempre (jPanel1,
         // intacto) y la de texto libre con IA.
-        pantallaTextoLibre = new PantallaTextoLibre(this::cargarDesdeIA);
+        pantallaTextoLibre = new PantallaTextoLibre(this::cargarDesdeIA,
+                new PantallaTextoLibre.SeguimientoAnalisis() {
+                    @Override
+                    public void iniciar(String enunciado) {
+                        iniciarAnalisisIA(enunciado);
+                    }
+
+                    @Override
+                    public void recibirParcial(String respuesta) {
+                        actualizarAnalisisIA(respuesta);
+                    }
+
+                    @Override
+                    public void terminar(String error) {
+                        terminarAnalisisIA(error);
+                    }
+                });
+        // "Revisar mi modelo" del tutor: lo que el estudiante escribió en el Editor
+        pantallaTextoLibre.setModeloDelEditor(() -> {
+            String z = ObjetiveFunction.getText().trim();
+            String r = Restrictions.getText().trim();
+            return z.isEmpty() && r.isEmpty() ? null : ZType.getSelectedItem() + " Z = " + z + "\n" + r;
+        });
         areaCartas = new javax.swing.JPanel(cartas);
         areaCartas.setOpaque(false);
         areaCartas.add(centrada(jPanel1), CARTA_EDITOR);
@@ -1421,6 +1795,7 @@ public class PrincipalPage extends javax.swing.JFrame {
                 ProblemaPlano plano = null;
                 for (String nombre : elegidos) {
                     com.mycompany.problema.programacion.lineal.algoritmos.MetodoPL instancia = crearInstancia(nombre);
+                    prepararVentana(instancia, nombre, tipo);
                     if (usaMatrizXij(nombre)) {
                         instancia.resolver(FO, R, tipo);
                     } else {
@@ -1548,6 +1923,7 @@ public class PrincipalPage extends javax.swing.JFrame {
 
         } catch (IllegalArgumentException ex) {
             JOptionPane.showMessageDialog(null, mensajeConLetra(ex.getMessage()), "Error", JOptionPane.ERROR_MESSAGE);
+            senalarError(); // lleva el cursor a la línea que causó el error y la marca
         }
 
     }//GEN-LAST:event_CalcButtonMouseClicked
@@ -1559,9 +1935,46 @@ public class PrincipalPage extends javax.swing.JFrame {
      * "new X(); x.calculos(...); x.show();" en cada rama del switch.
      */
     private void resolverYMostrar(MetodoPL metodo, String FO, String[] R, String tipo, String nombreMetodo) {
+        prepararVentana(metodo, nombreMetodo, tipo);
         metodo.resolver(FO, R, tipo);
         metodo.mostrar();
         ultimoMetodoResuelto = nombreMetodo;
+    }
+
+    /**
+     * Antes de resolver: le pasa a la ventana el contexto del problema para "Explicar (IA)" (el
+     * modelo tal como se escribió, los nombres y el enunciado) y, en Húngaro y Costos Duales, los
+     * nombres de filas y columnas de Personalizar.
+     */
+    private void prepararVentana(MetodoPL metodo, String nombreMetodo, String tipo) {
+        if (usaMatrizXij(nombreMetodo)) {
+            metodo.setEtiquetas(etiquetas);
+        }
+        if (!(metodo instanceof javax.swing.JFrame)) {
+            return;
+        }
+        StringBuilder contexto = new StringBuilder("Problema (").append(Dualidad.esDual() ? "dual, " : "")
+                .append(tipo).append("): Z = ").append(ObjetiveFunction.getText().trim()).append("\nRestricciones:\n");
+        for (String linea : Restrictions.getText().split("\\r?\\n")) {
+            if (!linea.isBlank()) {
+                String nombre = etiquetas.nombreRestriccion(linea, null);
+                contexto.append("  ").append(linea.trim()).append(nombre != null ? "   (" + nombre + ")" : "").append('\n');
+            }
+        }
+        if (!etiquetas.variables().isEmpty()) {
+            contexto.append("Nombres de las variables: ");
+            etiquetas.variables().forEach((v, n) -> contexto.append(v).append(" = ").append(n).append("; "));
+            contexto.append('\n');
+        }
+        if (etiquetas.tieneFilasOColumnas()) {
+            contexto.append("Filas: ").append(etiquetas.filas().values()).append("; columnas: ")
+                    .append(etiquetas.columnas().values()).append('\n');
+        }
+        contexto.append("Método: ").append(nombreMetodo);
+        if (enunciadoDelProblema != null && !enunciadoDelProblema.isBlank()) {
+            contexto.append("\nEnunciado: ").append(enunciadoDelProblema.trim());
+        }
+        ((javax.swing.JFrame) metodo).getRootPane().putClientProperty("vertex.contextoIA", contexto.toString());
     }
 
     /** Igual que el anterior, pero mostrando las variables con sus nombres originales (xij). */
@@ -1640,10 +2053,21 @@ public class PrincipalPage extends javax.swing.JFrame {
         String[] restriccionesUsuario = deX(restricciones);
         List<String> variables = variablesActuales(foUsuario, String.join("\n", restriccionesUsuario));
         etiquetas = etiquetas.conservarSolo(variables, Arrays.asList(restriccionesUsuario));
-        boolean compatible = Arrays.stream(metodos).noneMatch(PrincipalPage::usaMatrizXij);
-        historial.guardarCalculo(foUsuario, restriccionesUsuario, tipo, metodos, modo,
-                compatible ? etiquetas : EtiquetasProblema.vacias());
+        // desde la 2.4.0 también se guardan los nombres de filas y columnas de Húngaro y Costos Duales,
+        // y el enunciado si el problema vino de Texto libre
+        historial.guardarCalculo(foUsuario, restriccionesUsuario, tipo, metodos, modo, etiquetas, enunciadoDelProblema);
     }
+
+    /** Enunciado en palabras del problema que está en el Editor (si vino de Texto libre o del historial). */
+    private String enunciadoDelProblema;
+    private javax.swing.Timer animacionAnalisisIA;
+    private String funcionAntesDeAnalisis;
+    private String restriccionesAntesDeAnalisis;
+    private String tipoAntesDeAnalisis;
+    private String enunciadoAntesDeAnalisis;
+    private boolean calcularHabilitadoAntesDeAnalisis;
+    private boolean funcionParcialRecibida;
+    private boolean restriccionesParcialesRecibidas;
 
     /** Húngaro y Costos Duales leen xij como matriz origen/destino: reciben el problema sin traducir. */
     private static boolean usaMatrizXij(String nombreAlgoritmo) {
@@ -1657,10 +2081,18 @@ public class PrincipalPage extends javax.swing.JFrame {
         if (c == '\b' || c == '\n') {
             return;
         }
+        // Los atajos no son texto; AltGr sí escribe caracteres y se valida como entrada.
+        if (((evt.isControlDown() || evt.isAltDown() || evt.isMetaDown()) && !evt.isAltGraphDown())
+                || (Character.isISOControl(c) && c != '\t')) {
+            return;
+        }
+        if (c == '\t') { // Tab lo maneja el autocompletado (instalarEscrituraFluida): sin tabulación ni pitido
+            evt.consume();
+            return;
+        }
 
         if (!(esLetraVariable(c) || Character.isDigit(c) || cc.equals("+") || cc.equals("-") || cc.equals("<") || cc.equals(">") || cc.equals("=") || cc.equals(".") || cc.equals("/"))) {
-            evt.consume(); // cancela la tecla
-            java.awt.Toolkit.getDefaultToolkit().beep(); // sonido error
+            rechazarEntradaInvalida(evt);
         }
     }//GEN-LAST:event_RestrictionsKeyTyped
 
@@ -1672,12 +2104,25 @@ public class PrincipalPage extends javax.swing.JFrame {
         if (c == '\b' || c == '\n') {
             return;
         }
+        // Los atajos no son texto; AltGr sí escribe caracteres y se valida como entrada.
+        if (((evt.isControlDown() || evt.isAltDown() || evt.isMetaDown()) && !evt.isAltGraphDown())
+                || (Character.isISOControl(c) && c != '\t')) {
+            return;
+        }
+        if (c == '\t') { // Tab lo maneja el autocompletado (instalarEscrituraFluida): sin tabulación ni pitido
+            evt.consume();
+            return;
+        }
 
         if (!(esLetraVariable(c) || Character.isDigit(c) || cc.equals("+") || cc.equals("-") || cc.equals(".") || cc.equals("/"))) {
-            evt.consume();
-            java.awt.Toolkit.getDefaultToolkit().beep();
+            rechazarEntradaInvalida(evt);
         }
     }//GEN-LAST:event_ObjetiveFunctionKeyTyped
+
+    private static void rechazarEntradaInvalida(java.awt.event.KeyEvent evt) {
+        evt.consume();
+        java.awt.Toolkit.getDefaultToolkit().beep();
+    }
 
     /**
      * @param args the command line arguments
